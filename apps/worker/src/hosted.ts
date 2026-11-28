@@ -23,7 +23,14 @@ type HostedOptions = {
 
 /** Job-local SQLite reuses the validated reducer; only fenced publications survive a job. */
 export async function collectHosted(options: HostedOptions) {
-  const token = await options.store.acquireLease('collector:' + randomUUID());
+  const acquire=()=>options.store.acquireLease('collector:' + randomUUID());
+  let token:string|null;
+  try{token=await acquire();}catch(error){
+    // Blob admission reads immutable archive parts before writing the lease.
+    // One failed cold read can reuse verified parts without repeating any work.
+    if(!options.commitOnce||!(error instanceof StorageError)||error.code!=='SOURCE_UNAVAILABLE')throw error;
+    token=await acquire();
+  }
   if (!token) return { outcome: 'busy', code: 'LEASE_BUSY', reports: [] };
   let directory: string | undefined;
   let local: SQLiteStore | undefined;

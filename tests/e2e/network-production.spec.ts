@@ -7,6 +7,8 @@ import canary from '../../data/quality/network-history-canary.json' with {type:'
 // Production history readiness is a separate contract from fixture rendering.
 for(const range of ['7d','30d'])test(`production network ${range} compares two complete periods and ten reconciled metrics`,async({page,request},testInfo)=>{
   test.setTimeout(120000);
+  const health=await request.get('/api/v1/status/indexer');expect(health.status()).toBe(200);const status=await health.json();
+  expect(status.storage).toBe('hosted_blob');expect(status.publication).toBe('available');expect(status.collectorFailure).toBeNull();expect(status.domains.every((d:{stale:boolean;quarantined:boolean})=>!d.stale&&!d.quarantined)).toBe(true);
   const response=await request.get(`/api/v1/network/analytics?range=${range}&interval=day`);
   expect(response.status()).toBe(200);const body=await response.json(),data=body.comparison;
   expect(body.mode).toBe('indexed_observations');expect(body.analytics.missingTimestampCount).toBe(0);

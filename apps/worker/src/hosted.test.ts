@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { ObservationSetSchema } from '@primusscope/api-schema';
-import { SQLiteStore } from '@primusscope/storage';
+import { SQLiteStore, StorageError } from '@primusscope/storage';
 import { PostgresPublicationStore } from '@primusscope/storage/postgres';
 import recorded from '../../../data/observations/current.json';
 import strategyJson from '../../../data/strategy/unitas-history.json';
@@ -46,6 +46,11 @@ it('commits both domains once when using the Blob write budget',async()=>{
  const store=await fixture(),publish=vi.spyOn(store,'publish'),before=(await store.read())!;
  const result=await collectHosted({store,collector:{...collector,intervalMinutes:60},commitOnce:true,rpcFor,runDomain:advance});
  expect(result.outcome).toBe('completed');expect(publish).toHaveBeenCalledTimes(1);const after=(await store.read())!;for(const domain of ['finance','network']as const)expect(BigInt(after.publication.snapshot[domain].coverage.toBlock)).toBe(BigInt(before.publication.snapshot[domain].coverage.toBlock)+1n);
+});
+it('retries a failed cold archive read before lease admission without duplicate domain work',async()=>{
+ const store=await fixture(),acquire=vi.spyOn(store,'acquireLease').mockRejectedValueOnce(new StorageError('SOURCE_UNAVAILABLE')),publish=vi.spyOn(store,'publish'),run=vi.fn(advance);
+ const result=await collectHosted({store,collector,commitOnce:true,rpcFor,runDomain:run});
+ expect(result.outcome).toBe('completed');expect(acquire).toHaveBeenCalledTimes(2);expect(run).toHaveBeenCalledTimes(2);expect(publish).toHaveBeenCalledTimes(1);
 });
 
 it('retains strategy observations through the next domain commit and a fresh collector job',async()=>{

@@ -11,7 +11,7 @@ Those production data requirements were missing from the earlier release checks.
 | --- | --- |
 | Unit | Equal adjacent windows, coverage gating, ten Network metrics, cohort cutoffs, percentage-point changes, empty cohorts, and source provenance |
 | Fixture E2E | Shared Finance/Network comparison layout, loading feedback, keyboard and mobile flows, CSV values and accessibility |
-| Production E2E | Indexed data mode; complete current and prior 7D/30D coverage; totals, rates and latency reconciliation; ten metric rows; CSV and mobile layouts |
+| Production E2E | Healthy, non-stale collector; indexed data mode; complete current and prior 7D/30D coverage; totals, rates and latency reconciliation; ten metric rows; CSV and mobile layouts |
 | Historical reference | An October 1 task and its exact transaction, log position and block hash, verified against Sentio and PublicNode |
 | Capacity | Real recovered dataset through publication encoding/decoding and the hosted collector; shared frozen web reads and a 4 GB collector allocation |
 
@@ -62,6 +62,11 @@ repository rows to avoid copying the complete history for concurrent requests.
 Ordinary mutable library readers still receive isolated copies. Blob's bounded
 processing guard is 256 MB with at most 400,000 Network events; these are
 application guards, separate from the provider's storage quota.
+
+Blob lease admission retries one failed cold archive read before any lease or
+domain work is committed. Verified immutable parts can be reused on that retry;
+there is no retry of already committed domain work. A regression test checks
+that both domains run once and the publication is written once.
 
 ## Measurement meaning
 
