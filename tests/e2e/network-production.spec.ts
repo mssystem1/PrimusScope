@@ -2,7 +2,7 @@ import {readFile} from 'node:fs/promises';
 import AxeBuilder from '@axe-core/playwright';
 import {expect,test} from '@playwright/test';
 import {parseCsv} from './csv';
-import canary from '../../data/quality/network-history-canary.json';
+import canary from '../../data/quality/network-history-canary.json' with {type:'json'};
 
 // Production history readiness is a separate contract from fixture rendering.
 for(const range of ['7d','30d'])test(`production network ${range} compares two complete periods and ten reconciled metrics`,async({page,request},testInfo)=>{

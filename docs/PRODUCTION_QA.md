@@ -56,7 +56,7 @@ See the [historical reference](../data/quality/network-history-canary.json),
 
 The recovered dataset has approximately 240,000 Network events, 140 MB expanded
 and 25 MB of compressed archive parts. Its full collector profile peaked at
-2.37 GiB RSS, so the collector uses Vercel's 4 GB performance allocation on the
+2.32 GiB RSS, so the collector uses Vercel's 4 GB performance allocation on the
 existing plan. Web rendering shares frozen validated snapshots and normalized
 repository rows to avoid copying the complete history for concurrent requests.
 Ordinary mutable library readers still receive isolated copies. Blob's bounded
