@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { mkdtempSync, rmSync, statSync } from 'node:fs';
+import { mkdtempSync, rmSync, statSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -54,6 +54,16 @@ function fails(code: string, action: () => unknown) {
 }
 
 describe('durable SQLite observation storage', () => {
+  it('runs a Blob job without scratch files and retains event/rollback facts across payload replacement',()=>{
+    const path=mkdtempSync(join(tmpdir(),'primusscope-ephemeral-')),database=join(path,'job.sqlite'),store=new SQLiteStore(database,{ephemeral:true,clock:()=>new Date('2026-11-09T10:00:00Z')});
+    try{
+      store.initialize(seed,anchors);const lease=store.acquireLease('finance','test')!,first=nextRange(store);first.events=[eventAt(first)];store.commitRange('finance',lease.token,first);
+      const second=nextRange(store,'finance',H('4'));store.commitRange('finance',lease.token,second);
+      expect(store.readSnapshot().finance.events).toHaveLength(seed.finance.events.length+1);expect(existsSync(database)).toBe(false);expect(existsSync(database+'-wal')).toBe(false);
+      store.rollback('finance',lease.token,first.toBlock,first.toBlockHash,first.toTime);
+      expect(store.readSnapshot().finance.events).toHaveLength(seed.finance.events.length+1);expect(store.getCheckpoint('finance').toBlock).toBe(first.toBlock);
+    }finally{store.close();rmSync(path,{recursive:true,force:true});}
+  });
   it('uses one shared local default, initializes exact seed and retains source times', () => {
     const { store, database } = fixture();
     expect(defaultDatabasePath('/workspace/PrimusScope')).toBe('/workspace/PrimusScope/.local/indexer.sqlite');

@@ -26,7 +26,7 @@ const ERROR_CODES = new Set(['RPC_TIMEOUT', 'RPC_RATE_LIMITED', 'REQUEST_BUDGET_
   'BLOCK_HASH_MISMATCH', 'APPEND_PARENT_MISMATCH', 'SOURCE_QUARANTINED', 'SINGLE_BLOCK_EVENT_LIMIT', 'INDEXER_FAILED']);
 
 type Row = Record<string, unknown>;
-export type StoreOptions = { readOnly?: boolean; clock?: () => Date; publicationMaxBytes?: number };
+export type StoreOptions = { readOnly?: boolean; clock?: () => Date; publicationMaxBytes?: number; ephemeral?:boolean };
 
 export function defaultDatabasePath(repositoryRoot = process.cwd()): string {
   // This is external mutable runtime storage, never a bundled deployment asset.
@@ -62,22 +62,25 @@ export class SQLiteStore {
   private readonly clock: () => Date;
   private readonly readOnly: boolean;
   private readonly publicationMaxBytes: number;
+  private readonly ephemeral:boolean;
 
   constructor(path: string, options: StoreOptions = {}) {
     this.clock = options.clock ?? (() => new Date());
     this.readOnly = options.readOnly === true;
+    this.ephemeral=options.ephemeral===true;
+    if(this.ephemeral&&this.readOnly)throw new StorageError('INVALID_CONFIGURATION');
     this.publicationMaxBytes = options.publicationMaxBytes ?? MAX_PUBLICATION_BYTES;
     if (!Number.isSafeInteger(this.publicationMaxBytes) || this.publicationMaxBytes < 1
       || this.publicationMaxBytes > MAX_BLOB_PUBLICATION_BYTES) throw new StorageError('INVALID_CONFIGURATION');
     if (typeof path !== 'string' || !isAbsolute(path) || path.includes('\0')) throw new StorageError('INVALID_PATH');
     if (this.readOnly && !existsSync(path)) throw new StorageError('SOURCE_UNAVAILABLE');
     try {
-      if (!this.readOnly) mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-      this.db = new DatabaseSync(path, { readOnly: this.readOnly });
+      if (!this.readOnly&&!this.ephemeral) mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+      this.db = new DatabaseSync(this.ephemeral?':memory:':path, { readOnly: this.readOnly });
       this.db.exec('PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;');
       if (!this.readOnly) {
-        chmodSync(path, 0o600);
-        this.db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;');
+        if(!this.ephemeral)chmodSync(path, 0o600);
+        this.db.exec(this.ephemeral?'PRAGMA journal_mode=MEMORY; PRAGMA temp_store=MEMORY;':'PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;');
         this.migrate();
       }
       const version = this.db.prepare('PRAGMA user_version').get() as Row;
@@ -177,6 +180,9 @@ export class SQLiteStore {
     this.db.prepare('INSERT INTO snapshots(id,generation,payload,finance_to,network_to,valid) VALUES (?,?,?,?,?,1)')
       .run(result.snapshotId, generation, JSON.stringify(result), result.finance.coverage.toBlock, result.network.coverage.toBlock);
     this.setMetadata('generation', String(generation)); this.setMetadata('current_snapshot', result.snapshotId);
+    // Blob owns history. The job-local reducer needs only its current payload;
+    // event/range rows remain intact for rollback and duplicate reconciliation.
+    if(this.ephemeral)this.db.prepare('DELETE FROM snapshots WHERE id<>?').run(result.snapshotId);
     return result;
   }
 

@@ -63,6 +63,13 @@ Ordinary mutable library readers still receive isolated copies. Blob's bounded
 processing guard is 256 MB with at most 400,000 Network events; these are
 application guards, separate from the provider's storage quota.
 
+The Blob collector's SQLite reducer runs in memory and keeps one current
+snapshot payload. Event and range rows remain available for rollback and
+duplicate checks; accepted history remains in Blob. This avoids Vercel's
+[500 MB temporary-filesystem limit](https://vercel.com/docs/functions/runtimes#file-system-support)
+and repeated full snapshot files/WAL growth. A full recovered-data collector
+profile completed in 76 seconds at 2.75 GiB peak RSS under the 4 GB allocation.
+
 Blob lease admission retries one failed cold archive read before any lease or
 domain work is committed. Verified immutable parts can be reused on that retry;
 there is no retry of already committed domain work. A regression test checks
