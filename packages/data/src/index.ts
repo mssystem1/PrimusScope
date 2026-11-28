@@ -1,3 +1,4 @@
+import {freezeReadOnly} from './immutable';
 import { createHash } from 'node:crypto';
 import {
   ObservationSetSchema, NetworkEventFiltersSchema,
@@ -8,7 +9,7 @@ import {
   type NetworkEventFilters,
 } from '@primusscope/api-schema';
 import {
-  DataAccessError, getServingState, type ServingContext, type ServingMode,
+  DataAccessError, getReadOnlyServingState, type ServingContext, type ServingMode,
 } from './serving';
 export * from './serving';
 export * from './analytics';
@@ -217,8 +218,7 @@ export function sanitizeCsvCell(value: unknown): string {
   return '"' + text.replaceAll('"', '""') + '"';
 }
 
-export function createRepository(input: ObservationSet, clock: () => Date = () => new Date(),
-  context: ServingContext = { mode: 'recorded_observations', indexerStatus: null }) {
+function normalizeRepositorySnapshot(input:ObservationSet){
   const snapshot = ObservationSetSchema.parse(input);
   // The public schemas accept checksum casing. Normalize identity fields once
   // on our owned copy so filters and grouping use the same representation.
@@ -240,6 +240,20 @@ export function createRepository(input: ObservationSet, clock: () => Date = () =
     event.transactionHash = event.transactionHash.toLowerCase();
     if ('taskId' in event && event.taskId !== null) event.taskId = event.taskId.toLowerCase();
   }
+  return snapshot;
+}
+const readOnlyRepositorySnapshots=new WeakMap<ObservationSet,ObservationSet>();
+export function createReadOnlyRepository(input:ObservationSet,clock:()=>Date=()=>new Date(),context:ServingContext={mode:'recorded_observations',indexerStatus:null}){
+  if(!Object.isFrozen(input))return createRepository(input,clock,context);
+  let snapshot=readOnlyRepositorySnapshots.get(input);
+  if(!snapshot){snapshot=freezeReadOnly(normalizeRepositorySnapshot(input));readOnlyRepositorySnapshots.set(input,snapshot);}
+  return repositoryFromSnapshot(snapshot,clock,context);
+}
+export function createRepository(input: ObservationSet, clock: () => Date = () => new Date(),
+  context: ServingContext = { mode: 'recorded_observations', indexerStatus: null }) {
+  return repositoryFromSnapshot(normalizeRepositorySnapshot(input),clock,context);
+}
+function repositoryFromSnapshot(snapshot:ObservationSet,clock:()=>Date,context:ServingContext){
   const base = () => ({
     snapshotId: snapshot.snapshotId, mode: context.mode, generatedAt: snapshot.generatedAt,
     ...(context.indexerStatus ? { indexerStatus: context.indexerStatus } : {}),
@@ -557,8 +571,8 @@ export function createRepository(input: ObservationSet, clock: () => Date = () =
 }
 
 const repository = async () => {
-  const { snapshot, ...context } = await getServingState();
-  return createRepository(snapshot, () => new Date(), context);
+  const { snapshot, ...context } = await getReadOnlyServingState();
+  return createReadOnlyRepository(snapshot, () => new Date(), context);
 };
 export const getOverview = async () => (await repository()).getOverview();
 export const getSources = async () => (await repository()).getSources();

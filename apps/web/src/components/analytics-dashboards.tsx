@@ -4,6 +4,7 @@ import { AnalyticsChart, type ChartRow } from './analytics-chart';
 import { AnalyticsControls } from './analytics-controls';
 import {PeriodComparison} from './period-comparison';
 import {StrategyComparison} from './strategy-comparison';
+import {NetworkComparison} from './network-comparison';
 import {AnalyticsNavigation} from './analytics-navigation';
 import { analyticsQueryString, analyticsViewTitle } from '../lib/analytics-query';
 
@@ -82,7 +83,7 @@ export function NetworkAnalyticsDashboard({snapshot,options,preservedFields=[]}:
   return <AnalyticsNavigation><div className="analytics-dashboard" data-snapshot-id={snapshot.snapshotId}><Toolbar action="/network" options={options} scope="zkTLS Network analytics" preservedFields={preservedFields}/>
     <div className="analytics-scope-note"><strong>Traffic, response coverage and observed latency.</strong><p>Request cohorts and attestor reports are measured separately. A report is not a native SUCCESS state or a cryptographic proof check. Time series use block timestamps; {data.missingTimestampCount} untimed events are excluded.</p></div>
     <div className="analytics-coverage-grid"><SelectionCoverage title="Network event history" complete={data.historyComplete} from={data.coveredFrom} to={data.coveredTo} requestedFrom={data.requestedFrom} requestedTo={data.requestedTo} empty={!data.hasCoverage}/></div>
-    <PeriodComparison title="Network activity · period comparison" data={buildNetworkComparison(snapshot,options)} snapshotId={snapshot.snapshotId} description="Compare requests and attestor reports with the preceding period to see how network activity is changing." periodLabels={comparisonLabels(options)} periodLinks={comparisonPeriods('/network',options,preservedFields)} source="Registered Primus Network task contract · Base · requests and individual attestor reports are separate event measures."/>
+    <NetworkComparison data={buildNetworkComparison(snapshot,options)} snapshotId={snapshot.snapshotId} periodLabels={comparisonLabels(options)} periodLinks={comparisonPeriods('/network',options,preservedFields)}/>
     <div className="analytics-kpis"><Kpi label="Requests in selected period" value={data.hasCoverage?count(total(data.series,'SubmitTask')):'—'} note="Canonical SubmitTask events"/><Kpi label="Attestor reports" value={data.hasCoverage?count(total(data.series,'ReportResult')):'—'} note="Per-attestor ReportResult events"/><Kpi label="Requests with a later report" value={cohort.reportObservedRate===null?'—':percent(cohort.reportObservedRate*100)} note={`${cohort.requestsWithSubsequentReport} of ${cohort.requestCount} observed request-cohort tasks`}/><Kpi label="First report · median / p90" value={seconds(latency.p50Seconds)+' / '+seconds(latency.p90Seconds)} note={`${latency.count} matched request/report pairs`}/></div>
     <div className="analytics-grid">
       <AnalyticsChart title="Requests & reports over time" description="UTC traffic separates request creation from individual attestor responses." rows={rows(data.series)} bucketCoverage={data.bucketCoverage} series={[{key:'SubmitTask',label:'Requests',color:C.u},{key:'ReportResult',label:'Attestor reports',color:C.usdt}]} type="bar" source={source}/>

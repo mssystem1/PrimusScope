@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { chmodSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { FinanceStrategySchema, ObservationSetSchema, type FinanceStrategy, type ObservationSet } from '@primusscope/api-schema';
+import { FinanceStrategySchema, ObservationSetSchema, MAX_NETWORK_EVENTS, type FinanceStrategy, type ObservationSet } from '@primusscope/api-schema';
 import type { Checkpoint, CompletedRange, Domain, DomainStatus, IndexerStatus, Lease, RunRecord, ServingState } from './types';
 import { StorageError } from './errors';
 import { MAX_PUBLICATION_BYTES, MAX_BLOB_PUBLICATION_BYTES, validatePublication, type HostedPublication } from './publication';
@@ -263,7 +263,7 @@ export class SQLiteStore {
         throw new StorageError('INVALID_TIME');
       }
       const snapshot = this.currentSnapshot();
-      if (!Array.isArray(input.events) || snapshot[domain].events.length + input.events.length > 100_000) throw new StorageError('CAPACITY_EXCEEDED');
+      if (!Array.isArray(input.events) || snapshot[domain].events.length + input.events.length > (domain==='network'?MAX_NETWORK_EVENTS:100_000)) throw new StorageError('CAPACITY_EXCEEDED');
       for (const event of input.events) {
         const block = BigInt(integer(event.blockNumber));
         if (block < BigInt(from) || block > BigInt(to)) throw new StorageError('INVALID_RANGE');

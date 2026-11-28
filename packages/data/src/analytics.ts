@@ -104,16 +104,14 @@ export function buildFinanceAnalytics(snapshot: ObservationSet, options: Analyti
   };
 }
 
-export function buildNetworkAnalytics(snapshot: ObservationSet, options: AnalyticsOptions = {}) {
-  const events = [...snapshot.network.events].sort(canonicalOrder);
-  const window = timeWindow(events, snapshot.network.coverage, options);
-  const timed = events.filter(e => e.timestamp !== null && Date.parse(e.timestamp) >= window.start && Date.parse(e.timestamp) <= window.end);
-  const rows = series(events, window, ['SubmitTask', 'ReportResult', 'WithdrawBalance', 'CallbackFailed']);
+export function networkCohortStats(input: NetworkEvent[], from: number, to: number) {
+  const events=[...input].sort(canonicalOrder);
+  const timed=events.filter(e=>e.timestamp!==null&&Date.parse(e.timestamp)>=from&&Date.parse(e.timestamp)<=to);
   const requests = new Map<string, NetworkEvent>();
   for (const e of events) if (e.kind === 'SubmitTask' && e.taskId && !requests.has(e.taskId)) requests.set(e.taskId, e);
   for (const [task, request] of requests) {
     const at = ms(request.timestamp);
-    if (at === null || at < window.start || at > window.end) requests.delete(task);
+    if (at === null || at < from || at > to) requests.delete(task);
   }
   const eligibleReports = new Map<string, NetworkEvent[]>();
   for (const e of timed) {
@@ -136,20 +134,26 @@ export function buildNetworkAnalytics(snapshot: ObservationSet, options: Analyti
   }
   const byReportCount = new Map<number, number>();
   for (const task of requests.keys()) { const count = reportCounts.get(task) ?? 0; byReportCount.set(count, (byReportCount.get(count) ?? 0) + 1); }
-  const utcHours = new Map<string, number>();
-  for (const e of timed) if (e.timestamp) { const hour = new Date(Date.parse(e.timestamp)).toISOString().slice(0, 13) + ':00:00.000Z'; utcHours.set(hour, (utcHours.get(hour) ?? 0) + 1); }
   const missingRequestCount = [...requests.keys()].filter(task => (reportCounts.get(task) ?? 0) === 0).length;
   const totalRequests = requests.size;
+  const matchedReports=[...reportCounts.values()].reduce((sum,count)=>sum+count,0);
+  return {requestCohort:{requestCount:totalRequests,requestsWithSubsequentReport:totalRequests-missingRequestCount,requestsWithoutSubsequentReport:missingRequestCount,reportObservedRate:totalRequests?(totalRequests-missingRequestCount)/totalRequests:null,reportsPerRequest:totalRequests?matchedReports/totalRequests:null},firstReportLatency:latencyDistribution(firstReportLatencies),reportCountDistribution:[...byReportCount.entries()].sort(([a],[b])=>a-b).map(([reportCount,requestCount])=>({reportCount,requestCount}))};
+}
+
+export function buildNetworkAnalytics(snapshot: ObservationSet, options: AnalyticsOptions = {}) {
+  const events = [...snapshot.network.events].sort(canonicalOrder);
+  const window = timeWindow(events, snapshot.network.coverage, options);
+  const timed = events.filter(e => e.timestamp !== null && Date.parse(e.timestamp) >= window.start && Date.parse(e.timestamp) <= window.end);
+  const rows = series(events, window, ['SubmitTask', 'ReportResult', 'WithdrawBalance', 'CallbackFailed']);
+  const utcHours = new Map<string, number>();
+  for (const e of timed) if (e.timestamp) { const hour = new Date(Date.parse(e.timestamp)).toISOString().slice(0, 13) + ':00:00.000Z'; utcHours.set(hour, (utcHours.get(hour) ?? 0) + 1); }
   return {
     domain: 'network' as const, range: options.range ?? 'all', interval: options.interval ?? 'day',
     from: window.from, to: window.to, requestedFrom: window.requestedFrom, requestedTo: window.requestedTo,
     coveredFrom: window.coveredFrom, coveredTo: window.coveredTo, hasCoverage: window.hasCoverage,
     bucketCoverage: window.bucketCoverage, historyComplete: window.historyComplete, missingTimestampCount: events.filter(e => e.timestamp === null).length,
     series: rows, cumulative: cumulative(rows, ['SubmitTask', 'ReportResult']),
-    requestCohort: { requestCount: totalRequests, requestsWithSubsequentReport: totalRequests - missingRequestCount,
-      reportObservedRate: totalRequests ? (totalRequests - missingRequestCount) / totalRequests : null },
-    firstReportLatency: latencyDistribution(firstReportLatencies),
-    reportCountDistribution: [...byReportCount.entries()].sort(([a], [b]) => a - b).map(([reportCount, requestCount]) => ({ reportCount, requestCount })),
+    ...networkCohortStats(events,window.start,window.end),
     utcHourActivity: [...utcHours.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([hour, eventCount]) => ({ hour, eventCount })),
   };
 }

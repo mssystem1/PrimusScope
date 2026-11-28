@@ -26,7 +26,7 @@ export type PartitionRef = { sha256: string; count: number; rawBytes: number };
 export type PartitionReferences = Record<PartitionKind, PartitionRef[]>;
 export const PartitionReferencesSchema = z.strictObject({
   finance: z.array(PartitionRefSchema).max(50),
-  network: z.array(PartitionRefSchema).max(50),
+  network: z.array(PartitionRefSchema).max(200),
   strategyFlows: z.array(PartitionRefSchema).max(10),
 });
 
@@ -39,6 +39,7 @@ const FinanceRow = z.tuple([
 const NetworkRow = z.tuple([
   IdentifierSchema.nullable(), DecimalStringSchema, HashSchema, HashSchema, DecimalStringSchema,
   IsoTimestampSchema.nullable(), NetworkEventKindSchema, HashSchema.nullable(), AddressSchema.nullable(),
+  IdentifierSchema.optional(),
 ]);
 const FinanceContext = z.strictObject({ sourceId: IdentifierSchema });
 const NetworkContext = z.strictObject({ sourceId: IdentifierSchema, taskContract: AddressSchema });

@@ -369,7 +369,7 @@ E2E_DATA_MODE=blob E2E_BASE_URL=https://primus-scope.vercel.app npm run test:e2e
 
 The live suite creates only temporary diagnostic projects and removes them in
 cleanup. Credentials, owner cookies and proof input are excluded from its
-artifacts. See [testing procedures](docs/TESTING.md),
+artifacts. See [production analytics QA](docs/PRODUCTION_QA.md), [testing procedures](docs/TESTING.md),
 [implementation status](docs/IMPLEMENTATION_STATUS.md) and
 [data readiness evidence](docs/discovery/DATA_READINESS.md).
 

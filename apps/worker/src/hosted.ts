@@ -57,9 +57,8 @@ export async function collectHosted(options: HostedOptions) {
         finally{local.releaseLease(strategyLease.token);}
       }
       // Also publish safe failed-run status and completed ranges; never conceal quarantine.
-      const publication = local.exportPublication(options.collector);
-      if(!options.commitOnce){await options.store.renewLease(token);revision = await options.store.publish(token, revision, publication);}
-      if (publication.checkpoints.some(c => c.quarantined)) break;
+      if(!options.commitOnce){const publication=local.exportPublication(options.collector);await options.store.renewLease(token);revision = await options.store.publish(token, revision, publication);}
+      if (['finance','network'].some(domain=>local!.getCheckpoint(domain as Domain).quarantined)) break;
     }
     if(options.commitOnce){await options.store.renewLease(token);revision=await options.store.publish(token,revision,local.exportPublication(options.collector));}
     return { outcome: reports.some(r => r.outcome === 'failed') ? 'partial' : 'completed', revision, reports };

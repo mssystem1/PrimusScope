@@ -1,5 +1,5 @@
 import type { FinanceEvent, FinanceStrategy, NetworkEvent, ObservationSet } from '@primusscope/api-schema';
-import { buildFinanceAnalytics, buildNetworkAnalytics, type AnalyticsOptions } from './analytics';
+import { buildFinanceAnalytics, buildNetworkAnalytics, networkCohortStats, type AnalyticsOptions } from './analytics';
 import { buildStrategyAnalytics, combinedStrategy, decimalUnits, MAX_STOCK_SAMPLE_GAP_MS, strategyApy } from './strategy-analytics';
 
 export type ComparisonUnavailableReason = 'NO_FIXED_PERIOD' | 'INCOMPLETE_COVERAGE' | 'MISSING_TIMESTAMPS';
@@ -12,6 +12,7 @@ export type ComparisonMetric = {
   delta: string | null;
   deltaUnit?: 'pp';
   percentChange: number | null;
+  emptyValueLabel?: 'No requests' | 'No matched reports';
 };
 export type ComparisonWindow = {
   from: string | null;
@@ -160,6 +161,22 @@ export function buildNetworkComparison(snapshot: ObservationSet, options: Analyt
   const metrics = kinds.map(([kind, label]) => metric(kind, label, 'events',
     countEvents(relevant, pair.current.from, pair.current.to, kind),
     countEvents(relevant, pair.previous.from, pair.previous.to, kind), pair.current.complete, pair.previous.complete));
+  const cohort=(bounds:ComparisonWindow)=>bounds.from===null||bounds.to===null?null:networkCohortStats(relevant,Date.parse(bounds.from),Date.parse(bounds.to));
+  const current=cohort(pair.current),previous=cohort(pair.previous);
+  const derived=[
+    ['reportedRequests','Requests with a report','requests',(s:NonNullable<typeof current>)=>s.requestCohort.requestsWithSubsequentReport],
+    ['unreportedRequests','Requests without a report','requests',(s:NonNullable<typeof current>)=>s.requestCohort.requestsWithoutSubsequentReport],
+    ['reportCoverage','Request report coverage','%',(s:NonNullable<typeof current>)=>s.requestCohort.reportObservedRate===null?null:s.requestCohort.reportObservedRate*100],
+    ['reportsPerRequest','Matched reports per request','reports / request',(s:NonNullable<typeof current>)=>s.requestCohort.reportsPerRequest],
+    ['firstReportP50','First report · median','seconds',(s:NonNullable<typeof current>)=>s.firstReportLatency.p50Seconds],
+    ['firstReportP90','First report · p90','seconds',(s:NonNullable<typeof current>)=>s.firstReportLatency.p90Seconds],
+  ] as const;
+  const scaled=(value:number|null)=>value===null?null:BigInt(Math.round(value*1e6));
+  for(const [key,label,unit,get]of derived){
+    const item=metric(key,label,unit,scaled(current?get(current):null),scaled(previous?get(previous):null),pair.current.complete,pair.previous.complete,value=>decimalUnits(String(value),6));
+    const labeled={...item,...(key.startsWith('firstReport')?{emptyValueLabel:'No matched reports' as const}:['reportCoverage','reportsPerRequest'].includes(key)?{emptyValueLabel:'No requests' as const}:{})};
+    metrics.push(key==='reportCoverage'?{...labeled,deltaUnit:'pp',percentChange:null}:labeled);
+  }
   return group(pair.current, pair.previous, metrics, fixed, coverage.completeForRegisteredContracts,
     relevant.some(event => event.timestamp === null));
 }

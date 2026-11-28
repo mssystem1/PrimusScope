@@ -70,7 +70,7 @@ const archiveCache = new Map<string, { data: PartitionData; bytes: number }>();
 const archiveInFlight = new Map<string, Promise<PartitionData>>();
 const transportIds = new WeakMap<BlobCASClient, number>();
 let nextTransportId = 0, archiveCacheBytes = 0;
-const CACHE_BYTES = 16_000_000, CACHE_ENTRIES = 64;
+const CACHE_BYTES = 128_000_000, CACHE_ENTRIES = 256;
 function cachePut(key: string, data: PartitionData, bytes: number) {
   const previous = archiveCache.get(key);
   if (previous) { archiveCacheBytes -= previous.bytes; archiveCache.delete(key); }
@@ -177,8 +177,8 @@ export class BlobPublicationStore {
       }
       const parts: Record<PartitionKind, PartitionData[]> = { finance: [], network: [], strategyFlows: [] };
       const jobs = (['finance', 'network', 'strategyFlows'] as const).flatMap(kind => wire.partitions[kind].map((ref, index) => ({ kind, ref, index })));
-      for (let offset = 0; offset < jobs.length; offset += 4) {
-        const results = await Promise.allSettled(jobs.slice(offset, offset + 4).map(async job => {
+      for (let offset = 0; offset < jobs.length; offset += 16) {
+        const results = await Promise.allSettled(jobs.slice(offset, offset + 16).map(async job => {
           parts[job.kind][job.index] = await this.archive(job.kind, job.ref);
         }));
         const failed = results.find(result => result.status === 'rejected');

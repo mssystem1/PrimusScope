@@ -1,0 +1,42 @@
+name: Production analytics QA
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 */12 * * *'
+  workflow_run:
+    workflows: ['Application checks']
+    branches: [main]
+    types: [completed]
+permissions:
+  contents: read
+concurrency:
+  group: production-analytics-qa
+  cancel-in-progress: false
+jobs:
+  network:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Check live history, metrics, CSV and desktop/mobile comparisons
+        env:
+          E2E_DATA_MODE: blob
+          E2E_BASE_URL: https://primus-scope.vercel.app
+        run: npx playwright test tests/e2e/network-production.spec.ts
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: production-network-qa
+          path: |
+            .local/test-results-blob
+            .local/playwright-report-blob
+          retention-days: 7

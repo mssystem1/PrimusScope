@@ -7,7 +7,7 @@ import {
 import {
   getOverview, getObservationSet, getSources, getFinanceVaults, getFinanceVault,
   getFinanceBatches, getFinanceBatch, getNetworkSummary, getNetworkEvents, getNetworkTask,
-  lookupIdentifier, exportMetricsCsv, getServingState, getServingMode, getIndexerStatus, PublicIndexerStatusSchema,
+  lookupIdentifier, exportMetricsCsv, getReadOnlyServingState, getServingMode, getIndexerStatus, PublicIndexerStatusSchema,
   buildFinanceAnalytics, buildNetworkAnalytics, buildStrategyAnalytics, buildFinanceComparison, buildNetworkComparison,
 } from "@primusscope/data";
 import { HttpError, errorResponse, jsonResponse, readJson, readQuery } from "../../../../lib/http";
@@ -118,23 +118,23 @@ export async function GET(request: NextRequest, context: Context) {
     const url = request.nextUrl;
     if (path === "overview") { readQuery(url, emptyQuery); return jsonResponse(await getOverview()); }
     if(path==='finance/analytics'){
-      const query=readQuery(url,analyticsQuery),{snapshot,mode}=await getServingState();
+      const query=readQuery(url,analyticsQuery),{snapshot,mode}=await getReadOnlyServingState();
       if(query.routeId&&!snapshot.finance.contracts.some(c=>c.routeId===query.routeId))throw new HttpError('UNSUPPORTED_SCOPE','Select a registered Finance route.',422);
       const options={range:'30d' as const,interval:'day' as const,...query};
       return jsonResponse({mode,snapshotId:snapshot.snapshotId,coverage:snapshot.finance.coverage,
         operations:buildFinanceAnalytics(snapshot,options),strategy:buildStrategyAnalytics(snapshot,options),comparison:buildFinanceComparison(snapshot,options)});
     }
     if(path==='network/analytics'){
-      const query=readQuery(url,networkAnalyticsQuery),{snapshot,mode}=await getServingState();
+      const query=readQuery(url,networkAnalyticsQuery),{snapshot,mode}=await getReadOnlyServingState();
       return jsonResponse({mode,snapshotId:snapshot.snapshotId,coverage:snapshot.network.coverage,
         analytics:buildNetworkAnalytics(snapshot,{range:'24h',interval:'hour',...query}),comparison:buildNetworkComparison(snapshot,{range:'24h',interval:'hour',...query})});
     }
     if (path === "health") {
-      readQuery(url, emptyQuery); const {snapshot,mode} = await getServingState();
+      readQuery(url, emptyQuery); const {snapshot,mode} = await getReadOnlyServingState();
       return jsonResponse({status:"snapshot_available",mode,snapshotId:snapshot.snapshotId});
     }
     if (path === "registry/contracts") {
-      readQuery(url, emptyQuery); const {snapshot,mode} = await getServingState();
+      readQuery(url, emptyQuery); const {snapshot,mode} = await getReadOnlyServingState();
       return jsonResponse({snapshotId:snapshot.snapshotId,mode,finance:snapshot.finance.contracts,
         network:[{chainId:8453,address:snapshot.network.taskContract}],sources:snapshot.sources});
     }
@@ -183,7 +183,7 @@ export async function POST(request: NextRequest, context: Context) {
   try {
     const {segments}=await context.params;
     if(segments.join('/')==='workspace/check'){
-      readQuery(request.nextUrl,emptyQuery);const {items}=WatchRequestSchema.parse(await readJson(request,49152)),{snapshot,mode}=await getServingState();
+      readQuery(request.nextUrl,emptyQuery);const {items}=WatchRequestSchema.parse(await readJson(request,49152)),{snapshot,mode}=await getReadOnlyServingState();
       const result=WatchResponseSchema.parse({snapshotId:snapshot.snapshotId,mode,checkedAt:new Date().toISOString(),items:observeSavedObjects(snapshot,items,mode)});
       const response=jsonResponse(result);response.headers.set('Cache-Control','private, no-store');return response;
     }

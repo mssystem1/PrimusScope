@@ -1,4 +1,5 @@
 import { resolve } from 'node:path';
+import {freezeReadOnly} from './immutable';
 import { SQLiteStore } from '@primusscope/storage';
 import { neonClient, PostgresPublicationStore, type PublishedState } from '@primusscope/storage/postgres';
 import{BlobPublicationStore}from'@primusscope/storage/blob';
@@ -6,7 +7,7 @@ import{readCollectorFailure,type CollectorFailure}from'@primusscope/storage/coll
 import {MAX_BLOB_PUBLICATION_BYTES,type HostedPublication} from '@primusscope/storage/publication';
 import { z } from 'zod';
 import {
-  DecimalStringSchema, IsoTimestampSchema, ObservationSetSchema, Sha256Schema,
+  MAX_NETWORK_EVENTS, DecimalStringSchema, IsoTimestampSchema, ObservationSetSchema, Sha256Schema,
   type ObservationSet,
 } from '@primusscope/api-schema';
 import recordedObservations from '../../../data/observations/current.json';
@@ -44,7 +45,7 @@ export const PublicIndexerStatusSchema = z.object({
   recovery: z.object({source:z.enum(['process_cache','bundled_snapshot']),issue:z.literal('PRIMARY_STORE_UNAVAILABLE')}).strict().optional(),
   historical:z.boolean().optional(),
   collectorFailure:CollectorFailurePublicSchema.nullable().optional(),
-  capacity:z.object({publicationBytes:z.number().int().nonnegative(),publicationLimitBytes:z.literal(MAX_BLOB_PUBLICATION_BYTES),networkEvents:z.number().int().nonnegative(),networkEventLimit:z.literal(100_000)}).strict().optional(),
+  capacity:z.object({publicationBytes:z.number().int().nonnegative(),publicationLimitBytes:z.literal(MAX_BLOB_PUBLICATION_BYTES),networkEvents:z.number().int().nonnegative(),networkEventLimit:z.literal(MAX_NETWORK_EVENTS)}).strict().optional(),
 }).strict();
 export type PublicIndexerStatus = z.infer<typeof PublicIndexerStatusSchema>;
 export type ServingContext = { mode: ServingMode; indexerStatus: PublicIndexerStatus | null };
@@ -123,7 +124,7 @@ function publicStatus(raw: ReturnType<SQLiteStore['getStatus']>): PublicIndexerS
 /** Status remains readable when publication is quarantined. */
 export async function getIndexerStatus(): Promise<PublicIndexerStatus> {
   if (['hosted','blob'].includes(process.env.PRIMUSSCOPE_DATA_MODE??'')) {
-    const state=await recoverableHostedState(true);return state.indexerStatus!;
+    const state=await recoverableHostedState(true,true);return state.indexerStatus!;
   }
   if (getServingMode() === 'recorded_observations') {
     return { mode: 'recorded_observations', storage: 'bundled_snapshot', publication: 'available',
@@ -164,26 +165,33 @@ export async function getServingState(): Promise<ServingState> {
   } finally { store.close(); }
 }
 
+/** Server rendering and repository reads share a frozen, already validated publication. */
+export async function getReadOnlyServingState():Promise<ServingState>{
+  if(['hosted','blob'].includes(process.env.PRIMUSSCOPE_DATA_MODE??''))return recoverableHostedState(false,true);
+  const state=await getServingState();freezeReadOnly(state.snapshot);return state;
+}
+
 let hostedCache: { connection: string; state: PublishedState } | undefined;
 let hostedFailure: {connection:string;retryAt:number}|undefined;
 let blobCheckedAt=0;
 let blobInFlight:{key:string;promise:Promise<PublishedState>}|undefined;
 let collectorFailureCache:{key:string;checkedAt:number;value:CollectorFailure|null;unavailable:boolean}|undefined;
 let collectorFailureInFlight:{key:string;promise:Promise<CollectorFailure|null>}|undefined;
-const capacityCache=new WeakMap<HostedPublication,{publicationBytes:number;publicationLimitBytes:64_000_000;networkEvents:number;networkEventLimit:100_000}>();
+const capacityCache=new WeakMap<HostedPublication,{publicationBytes:number;publicationLimitBytes:typeof MAX_BLOB_PUBLICATION_BYTES;networkEvents:number;networkEventLimit:typeof MAX_NETWORK_EVENTS}>();
 function usesBlob(){return process.env.PRIMUSSCOPE_DATA_MODE==='blob'||process.env.PRIMUSSCOPE_PUBLICATION_STORE==='blob';}
 function primaryKey(){return usesBlob()?'blob:'+(process.env.BLOB_STORE_ID??process.env.BLOB_READ_WRITE_TOKEN??'runtime'):process.env.WEB_DATABASE_URL;}
-async function recoverableHostedState(statusOnly=false):Promise<ServingState>{
+async function recoverableHostedState(statusOnly=false,shared=false):Promise<ServingState>{
+  const snapshot=(value:ObservationSet)=>shared?freezeReadOnly(value):ObservationSetSchema.parse(value);
   try{
     const {publication}=await hostedPublication(),indexerStatus=usesBlob()?await hostedBlobStatus(publication):hostedStatus(publication);
     if(!statusOnly&&indexerStatus.publication!=='available')throw new DataAccessError('PUBLICATION_QUARANTINED','Indexed observations are awaiting source reconciliation. Inspect indexer status.',503);
-    return{snapshot:ObservationSetSchema.parse(publication.snapshot),mode:'indexed_observations',indexerStatus};
+    return{snapshot:snapshot(publication.snapshot),mode:'indexed_observations',indexerStatus};
   }catch(error){
     if(error instanceof DataAccessError&&error.code==='PUBLICATION_QUARANTINED')throw error;
     const cached=hostedCache&&hostedCache.connection===primaryKey()?hostedCache.state:null;
     if(!statusOnly&&cached?.publication.checkpoints.some(c=>c.quarantined))throw new DataAccessError('PUBLICATION_QUARANTINED','Indexed observations are awaiting source reconciliation. Inspect indexer status.',503);
-    if(cached){const status=usesBlob()?await hostedBlobStatus(cached.publication):hostedStatus(cached.publication);return{snapshot:ObservationSetSchema.parse(cached.publication.snapshot),mode:'indexed_observations',indexerStatus:{...status,recovery:{source:'process_cache',issue:'PRIMARY_STORE_UNAVAILABLE'}}};}
-    const snapshot=bundledSnapshot();return{snapshot,mode:'recorded_observations',indexerStatus:{mode:'recorded_observations',storage:'bundled_snapshot',publication:'available',snapshotId:snapshot.snapshotId,continuousWorker:false,domains:[],recovery:{source:'bundled_snapshot',issue:'PRIMARY_STORE_UNAVAILABLE'}}};
+    if(cached){const status=usesBlob()?await hostedBlobStatus(cached.publication):hostedStatus(cached.publication);return{snapshot:snapshot(cached.publication.snapshot),mode:'indexed_observations',indexerStatus:{...status,recovery:{source:'process_cache',issue:'PRIMARY_STORE_UNAVAILABLE'}}};}
+    const fallback=bundledSnapshot();return{snapshot:shared?freezeReadOnly(fallback):fallback,mode:'recorded_observations',indexerStatus:{mode:'recorded_observations',storage:'bundled_snapshot',publication:'available',snapshotId:fallback.snapshotId,continuousWorker:false,domains:[],recovery:{source:'bundled_snapshot',issue:'PRIMARY_STORE_UNAVAILABLE'}}};
   }
 }
 async function hostedPublication() {
@@ -194,7 +202,7 @@ async function hostedPublication() {
     if(blob){
       if(hostedCache?.connection===connection&&Date.now()-blobCheckedAt<300000)return hostedCache.state;
       if(blobInFlight?.key===connection)return blobInFlight.promise;
-      const promise=(async()=>{const store=new BlobPublicationStore({token:process.env.BLOB_READ_WRITE_TOKEN,readOnly:true,useCache:true});const state=await readDeadline(store.read(),6000);if(!state)throw new Error('EMPTY_BLOB');hostedCache={connection,state};blobCheckedAt=Date.now();hostedFailure=undefined;return state;})();
+      const promise=(async()=>{const store=new BlobPublicationStore({token:process.env.BLOB_READ_WRITE_TOKEN,readOnly:true,useCache:true});const state=await readDeadline(store.read(),15000);if(!state)throw new Error('EMPTY_BLOB');hostedCache={connection,state};blobCheckedAt=Date.now();hostedFailure=undefined;return state;})();
       blobInFlight={key:connection,promise};try{return await promise;}finally{if(blobInFlight?.promise===promise)blobInFlight=undefined;}
     }
     const client=neonClient(connection);
@@ -229,7 +237,7 @@ function hostedStatus(publication: HostedPublication, blobMode=usesBlob()): Publ
 function capacityFor(publication:HostedPublication){
   const cached=capacityCache.get(publication);if(cached)return cached;
   const value={publicationBytes:Buffer.byteLength(JSON.stringify(publication)),publicationLimitBytes:MAX_BLOB_PUBLICATION_BYTES as typeof MAX_BLOB_PUBLICATION_BYTES,
-    networkEvents:publication.snapshot.network.events.length,networkEventLimit:100_000 as const};
+    networkEvents:publication.snapshot.network.events.length,networkEventLimit:MAX_NETWORK_EVENTS as typeof MAX_NETWORK_EVENTS};
   capacityCache.set(publication,value);return value;
 }
 

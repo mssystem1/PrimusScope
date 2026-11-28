@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildObservationSet } from '../../../scripts/import-observations';
 import {
-  createRepository, DataAccessError, getFreshness, type ServingContext,
+  createRepository, createReadOnlyRepository, DataAccessError, getFreshness, type ServingContext,
   getObservationSet, sanitizeCsvCell,
 } from './index';
 
@@ -16,6 +16,13 @@ const repository = () => createRepository(snapshot, clock);
 const USDT = 'encrypted-usdt-confidential-vault';
 const U = 'united-stables-confidential-vault';
 const temporary: string[] = [];
+it('shares normalized immutable repository rows without exposing mutable cached events',()=>{
+ const source=Object.freeze(structuredClone(snapshot));
+ const id=source.network.stateSamples[0]!.taskId,contract=source.network.taskContract;
+ const first=createReadOnlyRepository(source,clock).getNetworkTask(8453,contract,id),second=createReadOnlyRepository(source,clock).getNetworkTask(8453,contract,id);
+ expect(first.events[0]).toBe(second.events[0]);expect(Object.isFrozen(first.events[0])).toBe(true);expect(Reflect.set(first.events[0]!,'kind','CallbackFailed')).toBe(false);
+ expect(createRepository(snapshot,clock).getNetworkTask(8453,contract,id).events).toEqual(first.events);
+});
 
 afterEach(() => {
   for (const path of temporary.splice(0)) rmSync(path, { recursive: true, force: true });

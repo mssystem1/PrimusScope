@@ -58,9 +58,9 @@ export const CoverageSchema = z.object({
   if (new Set(addresses).size !== addresses.length) {
     issue(ctx, "Coverage contains duplicate contracts.", ["contractAddresses"]);
   }
-  if (coverage.additionalSourceIds && (coverage.chainId !== 56
+  if (coverage.additionalSourceIds && (![56,8453].includes(coverage.chainId)
     || new Set([coverage.sourceId, ...coverage.additionalSourceIds]).size !== coverage.additionalSourceIds.length + 1)) {
-    issue(ctx, "Additional coverage sources must be distinct BSC Finance sources.", ["additionalSourceIds"]);
+    issue(ctx, "Additional coverage sources must be distinct registered BSC or Base sources.", ["additionalSourceIds"]);
   }
 });
 export type Coverage = z.infer<typeof CoverageSchema>;
@@ -158,6 +158,7 @@ export const SourceSchema = z.object({
   id: IdentifierSchema,
   label: z.string().min(1).max(160),
   kind: z.enum(["rpc", "official_frontend", "verified_source_metadata", "official_docs"]),
+  chainId: z.union([z.literal(56),z.literal(8453)]).optional(),
   url: z.string().url().superRefine((value, ctx) => {
     try {
       const url = new URL(value);
@@ -202,6 +203,7 @@ export const FinanceStrategySchema = z.object({
 }).strict();
 export type FinanceStrategy = z.infer<typeof FinanceStrategySchema>;
 export type StrategySample = z.infer<typeof StrategySampleSchema>;
+export const MAX_NETWORK_EVENTS = 400_000;
 
 export const FinanceObservationSchema = z.object({
   chainId: z.literal(56),
@@ -218,7 +220,7 @@ export const NetworkObservationSchema = z.object({
   chainId: z.literal(8453),
   taskContract: AddressSchema,
   coverage: CoverageSchema,
-  events: z.array(NetworkEventSchema).max(100_000),
+  events: z.array(NetworkEventSchema).max(MAX_NETWORK_EVENTS),
   stateSamples: z.array(NetworkStateSampleSchema).max(10_000),
 }).strict();
 export type NetworkObservation = z.infer<typeof NetworkObservationSchema>;
@@ -295,6 +297,10 @@ export const ObservationSetSchema = z.object({
     if (coverage.additionalSourceIds?.some(id => sourceById.get(id)?.kind !== "rpc")) {
       issue(ctx, "Additional coverage sources must reference registered RPC sources.", [domain, "coverage", "additionalSourceIds"]);
     }
+    if (coverage.additionalSourceIds?.some(id => {
+      const chainId=sourceById.get(id)?.chainId;
+      return (coverage.chainId===8453&&chainId!==8453)||(chainId!==undefined&&chainId!==coverage.chainId);
+    })) issue(ctx,"Additional sources must match the coverage chain; Base archives require an explicit chain.",[domain,"coverage","additionalSourceIds"]);
     const observedAt = timestamp(coverage.observedAt);
     const generatedAt = timestamp(snapshot.generatedAt);
     if (observedAt !== null && generatedAt !== null && observedAt > generatedAt) issue(ctx, "Snapshot generation predates observation.", ["generatedAt"]);

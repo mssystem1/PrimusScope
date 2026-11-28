@@ -77,8 +77,9 @@ Readers share concurrent requests and cache validated Blob publications in each
 server process for five minutes; Blob edge caching can add up to 60 seconds.
 Cold starts and independent server instances still consume reads and transfer.
 Traffic is not guaranteed to remain within the free allowances. The existing
-validated-publication limits remain bounded: 64 MB decompressed for Blob and
-100,000 events per domain. The separate Neon adapter retains its 16 MB limit.
+validated-publication limits remain bounded: 256 MB decompressed for Blob,
+400,000 Network events and 100,000 Finance events. The separate Neon adapter
+retains its 16 MB limit. These are processing guards, not Blob plan quotas.
 Reaching a capacity limit refuses advancement and retains the last publication;
 this release does not implement an unbounded warehouse or automatic history
 deletion. Failed uploads
@@ -101,10 +102,10 @@ The expanded publication compares equal, including all 63 Finance events and
 Raw Brotli and an explicit hash dictionary were also measured; they did not
 improve enough over compact gzip to justify their complexity or runtime cost.
 
-Blob now has its own 64,000,000-byte decompressed budget. The same limit reaches
+Blob now has its own 256,000,000-byte decompressed budget. The same limit reaches
 the temporary SQLite restore/export path, so a later job can resume a larger
 publication. Neon keeps its original budget and remains read-only history.
-The event guard remains 100,000 per domain. No observations or checkpoints are
+The event guard is 400,000 for Network and 100,000 for Finance. No observations or checkpoints are
 deleted or reset. This restores bounded headroom; partitioned history is still
 needed for continued growth beyond these limits. Compaction does not turn
 indefinitely growing event history into a fixed-size dataset. Overwrite is

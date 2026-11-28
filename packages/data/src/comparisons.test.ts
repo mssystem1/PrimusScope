@@ -22,6 +22,42 @@ function addNetworkEvent(snapshot: typeof source, kind: string, timestamp: strin
 }
 
 describe('coverage-aware period comparisons', () => {
+  it('keeps covered zero traffic distinct from missing history and undefined cohort statistics',()=>{
+    const snapshot=structuredClone(source);setCoverage(snapshot,'network','2027-01-01T00:00:00.000Z','2027-03-10T12:00:00.000Z');snapshot.network.events=[];
+    const data=buildNetworkComparison(snapshot,{range:'30d'});expect(data.status).toBe('available');
+    for(const item of data.metrics){if(item.emptyValueLabel){expect(item.current).toBeNull();expect(item.previous).toBeNull();expect(item.delta).toBeNull();}else expect(item).toMatchObject({current:'0',previous:'0',delta:'0'});}
+  });
+  it('compares ten network metrics over full 30-day windows and excludes late reports from prior cohorts',()=>{
+    const snapshot=structuredClone(source);
+    setCoverage(snapshot,'network','2027-01-01T00:00:00.000Z','2027-03-10T12:00:00.000Z');
+    snapshot.network.events=[];
+    const push=(kind:'SubmitTask'|'ReportResult'|'WithdrawBalance',timestamp:string,task:number|null)=>{
+      const index=snapshot.network.events.length,template=source.network.events[0]!;
+      snapshot.network.events.push({...template,kind,timestamp,blockNumber:String(Date.parse(timestamp)),logIndex:'0',transactionHash:'0x'+index.toString(16).padStart(64,'0'),id:'network-qa-'+index,taskId:task===null?null:'0x'+task.toString(16).padStart(64,'0')});
+    };
+    for(const id of [1,2,3])push('SubmitTask','2027-01-20T10:00:00.000Z',id);
+    push('ReportResult','2027-01-20T10:00:30.000Z',1);push('ReportResult','2027-01-20T10:01:00.000Z',1);push('ReportResult','2027-01-20T10:01:30.000Z',2);
+    push('WithdrawBalance','2027-01-21T00:00:00.000Z',null);
+    for(const id of [4,5,6,7])push('SubmitTask','2027-02-20T10:00:00.000Z',id);
+    for(const [id,seconds]of [[4,10],[5,20],[6,40],[4,50]])push('ReportResult',`2027-02-20T10:00:${seconds!.toString().padStart(2,'0')}.000Z`,id!);
+    push('ReportResult','2027-02-20T10:01:00.000Z',3); // prior request, after its window closed
+    push('WithdrawBalance','2027-02-21T00:00:00.000Z',null);push('WithdrawBalance','2027-02-22T00:00:00.000Z',null);
+    const result=buildNetworkComparison(snapshot,{range:'30d'}),byKey=Object.fromEntries(result.metrics.map(m=>[m.key,m]));
+    expect(result.status).toBe('available');expect(result.metrics).toHaveLength(10);
+    expect(byKey.SubmitTask).toMatchObject({current:'4',previous:'3',delta:'1'});
+    expect(byKey.ReportResult).toMatchObject({current:'5',previous:'3',delta:'2'});
+    expect(byKey.reportedRequests).toMatchObject({current:'3',previous:'2'});
+    expect(byKey.unreportedRequests).toMatchObject({current:'1',previous:'1'});
+    expect(byKey.reportCoverage).toMatchObject({current:'75',previous:'66.666667',delta:'8.333333',deltaUnit:'pp',percentChange:null});
+    expect(byKey.reportsPerRequest).toMatchObject({current:'1',previous:'1'});
+    expect(byKey.firstReportP50).toMatchObject({current:'20',previous:'30',delta:'-10'});
+    expect(byKey.firstReportP90).toMatchObject({current:'40',previous:'90',delta:'-50'});
+    expect(byKey.WithdrawBalance).toMatchObject({current:'2',previous:'1'});expect(byKey.CallbackFailed).toMatchObject({current:'0',previous:'0',delta:'0'});
+    snapshot.network.coverage.fromTime=new Date(Date.parse(result.previous.from!)+1000).toISOString();
+    const incomplete=buildNetworkComparison(snapshot,{range:'30d'});
+    expect(incomplete.status).toBe('unavailable');expect(incomplete.current.complete).toBe(true);expect(incomplete.previous.complete).toBe(false);
+    expect(incomplete.metrics.every(m=>m.current!==null&&m.previous===null&&m.delta===null)).toBe(true);
+  });
   it('uses adjacent equal inclusive periods and counts events at both boundaries', () => {
     const snapshot = structuredClone(source);
     setCoverage(snapshot, 'network', '2026-01-01T00:00:00.000Z', '2026-01-04T23:59:59.999Z');

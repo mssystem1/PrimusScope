@@ -1,0 +1,14 @@
+{
+  "chainId": 8453,
+  "contractAddress": "0x151cb5ed5d10a42b607bb172b27bdf6f884b9707",
+  "taskId": "0xfa7e9d0af307a5887b0f7f3c77a1c8f0ad8bc1c7d15153ae27001df102803c60",
+  "blockNumber": "52011971",
+  "blockHash": "0x9a63250aff1ccd9fc7c10ac6ea4ebf3260ef5d416eaac880c686a3b4a381fce3",
+  "transactionHash": "0x43af7873ab69cb9bca96c5a7498bebf9fa60b42020b2d0bc1b6262d177cc4637",
+  "logIndex": "437",
+  "timestamp": "2026-10-01T00:08:09.000Z",
+  "verifiedSources": [
+    "https://base.rpc.sentio.xyz",
+    "https://base-rpc.publicnode.com"
+  ]
+}
