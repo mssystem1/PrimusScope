@@ -9,9 +9,10 @@ Those production data requirements were missing from the earlier release checks.
 
 | Layer | What is checked |
 | --- | --- |
-| Unit | Equal adjacent windows, coverage gating, ten Network metrics, cohort cutoffs, percentage-point changes, empty cohorts, and source provenance |
+| Unit | Equal adjacent windows, coverage gating, ten Network metrics, case-insensitive task identity, cohort cutoffs, percentage-point changes, empty cohorts, and per-event source provenance |
 | Fixture E2E | Shared Finance/Network comparison layout, loading feedback, keyboard and mobile flows, CSV values and accessibility |
-| Production E2E | Healthy, non-stale collector; indexed data mode; complete current and prior 7D/30D coverage; totals, rates and latency reconciliation; ten metric rows; CSV and mobile layouts |
+| Production Network E2E | Healthy collector; complete current and prior 7D/30D coverage; ten metrics; cohort/rate/latency reconciliation; raw archive CSV provider identity; comparison CSV calculation basis; desktop/mobile accessibility |
+| Production Finance E2E | Complete 7D/30D route, flow and stock history; APY lookbacks without gaps; exact current/prior/delta arithmetic; eight shared-strategy metric rows and CSV values; U/eU and USDT/eUSDT routes; desktop/mobile accessibility |
 | Historical reference | An October 1 task and its exact transaction, log position and block hash, verified against Sentio and PublicNode |
 | Capacity | Real recovered dataset through publication encoding/decoding and the hosted collector; shared frozen web reads and a 4 GB collector allocation |
 
@@ -24,7 +25,7 @@ Run against production:
 
 ```sh
 E2E_DATA_MODE=blob E2E_BASE_URL=https://primus-scope.vercel.app \
-  npx playwright test tests/e2e/network-production.spec.ts
+  npx playwright test tests/e2e/network-production.spec.ts tests/e2e/finance-production.spec.ts
 ```
 
 ## Archive admission
@@ -84,3 +85,9 @@ retroactively improve the preceding period. A report is not a native SUCCESS
 state or a cryptographic verification result. A request without a report is
 not an established failure. Empty cohorts display their missing sample reason;
 covered zero activity remains zero.
+
+Comparison CSVs identify event totals, request-cohort statistics and latency
+distributions separately. Raw event CSVs link each row to the provider recorded
+on that event. Supplemental archive sources identify the combined scopes they
+contribute to; those scopes do not claim independently measured coverage or
+freshness for the archive provider.

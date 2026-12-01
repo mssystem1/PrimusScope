@@ -296,10 +296,15 @@ function repositoryFromSnapshot(snapshot:ObservationSet,clock:()=>Date,context:S
       ...base(),
       items: snapshot.sources.map(source => {
         const coverage = [snapshot.finance.coverage, snapshot.network.coverage].filter(scope => scope.sourceId === source.id);
+        const contributesTo=[snapshot.finance.coverage,snapshot.network.coverage].filter(scope=>scope.additionalSourceIds?.includes(source.id));
         return {
           ...source,
-          status: coverage.length ? context.mode === 'indexed_observations' ? 'indexed' : 'recorded' : 'reference',
+          status: coverage.length||contributesTo.length ? context.mode === 'indexed_observations' ? 'indexed' : 'recorded' : 'reference',
           coverage,
+          // Supplemental providers contributed historical events. The combined
+          // scope is not an independently measured provider-specific range.
+          contributesTo,
+          coverageRole:coverage.length?'primary':contributesTo.length?'supplemental':null,
           observations: coverage.map(scope => ({ chainId: scope.chainId, ...getFreshness(scope, clock(), context.mode, staleWindow, context.indexerStatus?.domains.find(d=>d.chainId===scope.chainId) ) })),
         };
       }),
@@ -549,7 +554,7 @@ function repositoryFromSnapshot(snapshot:ObservationSet,clock:()=>Date,context:S
       events = selected.events; selectionFrom = selected.selection.fromBlock; selectionTo = selected.selection.toBlock;
     }
     if (events.length > MAX_EXPORT_ROWS) throw new DataAccessError('RANGE_TOO_LARGE', 'This export exceeds the bounded row limit.', 422);
-    const source = snapshot.sources.find(item => item.id === coverage.sourceId)!;
+    const sourceById=new Map(snapshot.sources.map(source=>[source.id,source]));
     const header = ['domain', 'chain_id', 'contract_address', 'event', 'task_id', 'batch_id', 'block_number',
       'transaction_hash', 'log_index', 'source_id', 'source_url', 'observed_at', 'coverage_from_block',
       'coverage_to_block', 'snapshot_id', 'definition_version', 'data_mode', 'event_timestamp_utc',
@@ -557,7 +562,7 @@ function repositoryFromSnapshot(snapshot:ObservationSet,clock:()=>Date,context:S
     const rows = events.map(event => [
       domain, coverage.chainId, event.contractAddress, event.kind,
       'taskId' in event ? event.taskId : '', 'batchId' in event ? event.batchId : '', event.blockNumber,
-      event.transactionHash, event.logIndex, event.sourceId, source.url, coverage.observedAt,
+      event.transactionHash, event.logIndex, event.sourceId, sourceById.get(event.sourceId)!.url, coverage.observedAt,
       coverage.fromBlock, coverage.toBlock, snapshot.snapshotId, '1.0.0', context.mode, event.timestamp,
       selectionFrom, selectionTo, options.eventKind ?? '', options.taskId?.toLowerCase() ?? '',
     ]);

@@ -13,6 +13,7 @@ export type ComparisonMetric = {
   deltaUnit?: 'pp';
   percentChange: number | null;
   emptyValueLabel?: 'No requests' | 'No matched reports';
+  basis?: 'request_cohort' | 'latency_distribution';
 };
 export type ComparisonWindow = {
   from: string | null;
@@ -174,7 +175,7 @@ export function buildNetworkComparison(snapshot: ObservationSet, options: Analyt
   const scaled=(value:number|null)=>value===null?null:BigInt(Math.round(value*1e6));
   for(const [key,label,unit,get]of derived){
     const item=metric(key,label,unit,scaled(current?get(current):null),scaled(previous?get(previous):null),pair.current.complete,pair.previous.complete,value=>decimalUnits(String(value),6));
-    const labeled={...item,...(key.startsWith('firstReport')?{emptyValueLabel:'No matched reports' as const}:['reportCoverage','reportsPerRequest'].includes(key)?{emptyValueLabel:'No requests' as const}:{})};
+    const labeled={...item,basis:key.startsWith('firstReport')?'latency_distribution' as const:'request_cohort' as const,...(key.startsWith('firstReport')?{emptyValueLabel:'No matched reports' as const}:['reportCoverage','reportsPerRequest'].includes(key)?{emptyValueLabel:'No requests' as const}:{})};
     metrics.push(key==='reportCoverage'?{...labeled,deltaUnit:'pp',percentChange:null}:labeled);
   }
   return group(pair.current, pair.previous, metrics, fixed, coverage.completeForRegisteredContracts,

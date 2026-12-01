@@ -1,10 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { getObservationSet } from './serving';
-import { buildFinanceAnalytics, buildNetworkAnalytics } from './analytics';
+import { buildFinanceAnalytics, buildNetworkAnalytics, networkCohortStats } from './analytics';
 
 const source = await getObservationSet();
 
 describe('source-traceable analytics', () => {
+  it('joins identical task hashes regardless of casing and deduplicates canonical request identity',()=>{
+    const request=structuredClone(source.network.events.find(e=>e.kind==='SubmitTask')!),report=structuredClone(source.network.events.find(e=>e.kind==='ReportResult')!);
+    const id='0x'+'ab'.repeat(32);request.taskId=id;request.blockNumber='100';request.timestamp='2026-11-09T06:00:00.000Z';
+    report.taskId='0x'+id.slice(2).toUpperCase();report.blockNumber='102';report.timestamp='2026-11-09T06:00:30.000Z';
+    const laterRequest={...request,id:request.id+'-later',taskId:report.taskId,blockNumber:'103',timestamp:'2026-11-09T06:00:40.000Z'};
+    const result=networkCohortStats([report,laterRequest,request],Date.parse(request.timestamp),Date.parse('2026-11-09T07:00:00Z'));
+    expect(result.requestCohort).toEqual({requestCount:1,requestsWithSubsequentReport:1,requestsWithoutSubsequentReport:0,reportObservedRate:1,reportsPerRequest:1});
+    expect(result.firstReportLatency).toMatchObject({count:1,p50Seconds:30,p90Seconds:30});
+  });
   it('counts requests with zero reports in the denominator without treating map membership as a response',()=>{
     const result=buildNetworkAnalytics(source);
     expect(result.requestCohort.requestsWithSubsequentReport).toBe(result.firstReportLatency.count);

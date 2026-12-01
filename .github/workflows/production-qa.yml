@@ -13,7 +13,7 @@ concurrency:
   group: production-analytics-qa
   cancel-in-progress: false
 jobs:
-  network:
+  analytics:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -27,15 +27,15 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - name: Check live history, metrics, CSV and desktop/mobile comparisons
+      - name: Check Finance and Network history, metrics, CSV and desktop/mobile comparisons
         env:
           E2E_DATA_MODE: blob
           E2E_BASE_URL: https://primus-scope.vercel.app
-        run: npx playwright test tests/e2e/network-production.spec.ts
+        run: npx playwright test tests/e2e/network-production.spec.ts tests/e2e/finance-production.spec.ts
       - uses: actions/upload-artifact@v5
         if: always()
         with:
-          name: production-network-qa
+          name: production-analytics-qa
           path: |
             .local/test-results-blob
             .local/playwright-report-blob

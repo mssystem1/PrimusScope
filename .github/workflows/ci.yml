@@ -30,6 +30,8 @@ jobs:
         with:
           python-version: "3.12"
       - run: npm ci
+      - name: Check production dependencies for high and critical advisories
+        run: npm audit --omit=dev --audit-level=high
       - run: npm run test:sdk-positive
       - run: npm run typecheck
       - run: npm test

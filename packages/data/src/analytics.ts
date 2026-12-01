@@ -108,7 +108,7 @@ export function networkCohortStats(input: NetworkEvent[], from: number, to: numb
   const events=[...input].sort(canonicalOrder);
   const timed=events.filter(e=>e.timestamp!==null&&Date.parse(e.timestamp)>=from&&Date.parse(e.timestamp)<=to);
   const requests = new Map<string, NetworkEvent>();
-  for (const e of events) if (e.kind === 'SubmitTask' && e.taskId && !requests.has(e.taskId)) requests.set(e.taskId, e);
+  for (const e of events) if (e.kind === 'SubmitTask' && e.taskId && !requests.has(e.taskId.toLowerCase())) requests.set(e.taskId.toLowerCase(), e);
   for (const [task, request] of requests) {
     const at = ms(request.timestamp);
     if (at === null || at < from || at > to) requests.delete(task);
@@ -116,10 +116,10 @@ export function networkCohortStats(input: NetworkEvent[], from: number, to: numb
   const eligibleReports = new Map<string, NetworkEvent[]>();
   for (const e of timed) {
     if (e.kind !== 'ReportResult' || !e.taskId) continue;
-    const request = requests.get(e.taskId);
+    const task=e.taskId.toLowerCase(),request = requests.get(task);
     if (request && canonicalOrder(e, request) >= 0 && (ms(e.timestamp)! - ms(request.timestamp)!) >= 0) {
-      const reports = eligibleReports.get(e.taskId) ?? [];
-      reports.push(e); eligibleReports.set(e.taskId, reports);
+      const reports = eligibleReports.get(task) ?? [];
+      reports.push(e); eligibleReports.set(task, reports);
     }
   }
   const firstReportLatencies: number[] = [];

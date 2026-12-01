@@ -275,6 +275,20 @@ describe('pagination and public lookup', () => {
 });
 
 describe('bounded source-traceable exports', () => {
+  it('pairs each historical and live CSV event with its actual registered provider in both domains',()=>{
+    const input=structuredClone(snapshot);
+    for(const domain of ['finance','network']as const){
+      const archive={id:domain+'-archive',label:domain+' historical RPC',kind:'rpc' as const,chainId:domain==='finance'?56 as const:8453 as const,url:domain==='finance'?'https://bsc.rpc.sentio.xyz':'https://base.rpc.sentio.xyz'};
+      input.sources.push(archive);input[domain].coverage.additionalSourceIds=[archive.id];input[domain].events[0]!.sourceId=archive.id;
+    }
+    const data=createRepository(input,clock,{mode:'indexed_observations',indexerStatus:null});
+    for(const domain of ['finance','network']as const){
+      const rows=readCsv(data.exportMetricsCsv({domain}));expect(rows.some(row=>row.source_id===domain+'-archive')).toBe(true);
+      for(const row of rows)expect(row.source_url).toBe(input.sources.find(s=>s.id===row.source_id)!.url);
+      const entry=data.getSources().items.find(s=>s.id===domain+'-archive')!;
+      expect(entry).toMatchObject({status:'indexed',coverageRole:'supplemental',coverage:[],observations:[],contributesTo:[input[domain].coverage]});
+    }
+  });
   it('exports the same seven finance event identities as the selected route and no other contracts', () => {
     const data = repository();
     const rows = readCsv(data.exportMetricsCsv({ domain: 'finance', routeId: USDT }));

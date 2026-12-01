@@ -50,7 +50,8 @@ describe('coverage-aware period comparisons', () => {
     expect(byKey.unreportedRequests).toMatchObject({current:'1',previous:'1'});
     expect(byKey.reportCoverage).toMatchObject({current:'75',previous:'66.666667',delta:'8.333333',deltaUnit:'pp',percentChange:null});
     expect(byKey.reportsPerRequest).toMatchObject({current:'1',previous:'1'});
-    expect(byKey.firstReportP50).toMatchObject({current:'20',previous:'30',delta:'-10'});
+    expect(byKey.firstReportP50).toMatchObject({current:'20',previous:'30',delta:'-10',basis:'latency_distribution'});
+    expect(byKey.reportCoverage).toMatchObject({basis:'request_cohort'});
     expect(byKey.firstReportP90).toMatchObject({current:'40',previous:'90',delta:'-50'});
     expect(byKey.WithdrawBalance).toMatchObject({current:'2',previous:'1'});expect(byKey.CallbackFailed).toMatchObject({current:'0',previous:'0',delta:'0'});
     snapshot.network.coverage.fromTime=new Date(Date.parse(result.previous.from!)+1000).toISOString();
