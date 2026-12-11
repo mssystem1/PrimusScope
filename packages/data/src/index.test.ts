@@ -146,7 +146,7 @@ describe('recorded real observation serving', () => {
     expectError(() => repository().getFinanceBatches({ routeId: 'unknown' }), 'UNSUPPORTED_SCOPE', 422);
   });
 
-  it('exposes native finance state and measured latency only for the sampled batch', () => {
+  it('exposes native finance state and a retained latency sample', () => {
     const sample = snapshot.finance.stateSamples[0]!;
     expect(repository().getFinanceBatch(sample.contractAddress, sample.batchId)).toMatchObject({
       batchId: '146', nativeState: { code: 2, name: 'Finalized', asOfBlock: '132545501' },
@@ -155,6 +155,17 @@ describe('recorded real observation serving', () => {
     const unsampled = repository().getFinanceBatches().items.find(batch => batch.batchId === '7')!;
     expect(unsampled).toMatchObject({ nativeState: null, observedState: 'Dispatched', dispatchToFinalizedSeconds: null });
     expectError(() => repository().getFinanceBatch(sample.contractAddress, '999999'), 'NOT_FOUND_IN_COVERAGE', 404);
+  });
+
+  it('uses indexed batch timestamps when the publication has no separate latency sample', () => {
+    const sample = snapshot.finance.latencySamples[0]!;
+    const indexed = structuredClone(snapshot);
+    indexed.finance.latencySamples = [];
+    const data = createRepository(indexed, clock);
+    expect(data.getFinanceBatch(sample.contractAddress, sample.batchId).dispatchToFinalizedSeconds).toBe(sample.seconds);
+    expect(data.getOverview().finance.sampleLatencySeconds).not.toBeNull();
+    const unsampled = data.getFinanceBatches().items.find(batch => batch.batchId === '7')!;
+    expect(unsampled.dispatchToFinalizedSeconds).toBeNull();
   });
 
   it('reports sample SUCCESS as native state without claiming a verified proof', () => {

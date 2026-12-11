@@ -11,6 +11,7 @@ import {
 import {
   DataAccessError, getReadOnlyServingState, type ServingContext, type ServingMode,
 } from './serving';
+import { observedFinanceBatchTimings } from './analytics';
 export * from './serving';
 export * from './analytics';
 export * from './strategy-analytics';
@@ -181,6 +182,9 @@ function readCursor(cursor: string, snapshotId: string, filterHash: string): str
 
 function financeGroups(snapshot: ObservationSet, events = snapshot.finance.events): FinanceBatch[] {
   const grouped = new Map<string, FinanceEvent[]>();
+  const timings = new Map(observedFinanceBatchTimings(events).map(timing => [
+    `56:${timing.contractAddress}:${timing.batchId}`, timing.seconds,
+  ]));
   for (const event of events) {
     const id = '56:' + event.contractAddress + ':' + event.batchId;
     const group = grouped.get(id) ?? [];
@@ -207,7 +211,7 @@ function financeGroups(snapshot: ObservationSet, events = snapshot.finance.event
         ? FINANCE_STATE_NAMES[state.nativeStateCode] : eventState,
       stateOrigin: state && (!stateEvent || BigInt(state.asOfBlock) >= BigInt(stateEvent.blockNumber))
         ? 'native_snapshot' as const : 'event_observation' as const,
-      events, dispatchToFinalizedSeconds: latency?.seconds ?? null,
+      events, dispatchToFinalizedSeconds: latency?.seconds ?? timings.get(id)?.toString() ?? null,
     };
   }).sort((a, b) => compareIntegers(b.lastObservedBlock, a.lastObservedBlock) || a.id.localeCompare(b.id));
 }
@@ -459,7 +463,8 @@ function repositoryFromSnapshot(snapshot:ObservationSet,clock:()=>Date,context:S
         ...financeMetadata(), chainId: 56 as const, eventCount: snapshot.finance.events.length,
         batchCount: groups.length,
         finalizedBatchCount: new Set(snapshot.finance.events.filter(e => e.kind === 'AggregateFinalized').map(e => e.contractAddress + ':' + e.batchId)).size,
-        apy: null, tvl: null, sampleLatencySeconds: snapshot.finance.latencySamples[0]?.seconds ?? null,
+        apy: null, tvl: null, sampleLatencySeconds: snapshot.finance.latencySamples[0]?.seconds
+          ?? observedFinanceBatchTimings(snapshot.finance.events)[0]?.seconds.toString() ?? null,
       },
       network: summary, features: snapshot.features,
     };

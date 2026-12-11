@@ -72,22 +72,38 @@ function latencyDistribution(values: number[]) {
   return { count: values.length, p50Seconds: percentile(values, .5), p90Seconds: percentile(values, .9), buckets };
 }
 
+/** Measure observed events for each contract and batch, most recent completed interval first. */
+export function observedFinanceBatchTimings(events: readonly FinanceEvent[]) {
+  const paired = new Map<string, {
+    contractAddress: string; batchId: string; dispatch: number; finalized?: number;
+  }>();
+  for (const event of [...events].sort(canonicalOrder)) {
+    const contractAddress = event.contractAddress.toLowerCase();
+    const key = `${contractAddress}:${event.batchId}`;
+    const at = ms(event.timestamp);
+    if (event.kind === 'AggregateDispatched' && at !== null) {
+      paired.set(key, { contractAddress, batchId: event.batchId, dispatch: at });
+    }
+    const interval = paired.get(key);
+    if (event.kind === 'AggregateFinalized' && at !== null && interval) interval.finalized = at;
+  }
+  return [...paired.values()].flatMap(({ contractAddress, batchId, dispatch, finalized }) =>
+    finalized !== undefined && finalized >= dispatch
+      ? [{ contractAddress, batchId, dispatch, finalized, seconds: (finalized - dispatch) / 1000 }]
+      : [],
+  ).sort((a, b) => b.finalized - a.finalized);
+}
+
 export function buildFinanceAnalytics(snapshot: ObservationSet, options: AnalyticsOptions = {}) {
   const contracts = snapshot.finance.contracts.filter(c => options.routeId === undefined || c.routeId === options.routeId);
   const addresses = new Set(contracts.map(c => c.address.toLowerCase()));
-  const events = snapshot.finance.events.filter(e => addresses.has(e.contractAddress.toLowerCase())).sort(canonicalOrder);
+  const events = snapshot.finance.events.filter(e => addresses.has(e.contractAddress.toLowerCase()));
   const window = timeWindow(events, snapshot.finance.coverage, options);
   const timed = events.filter(e => e.timestamp !== null && Date.parse(e.timestamp) >= window.start && Date.parse(e.timestamp) <= window.end);
   const rows = series(events, window, ['AggregateDispatched', 'AggregateFinalized', 'AggregateCanceled']);
-  const paired = new Map<string, { dispatch: number; finalized?: number }>();
-  for (const event of events) {
-    const key = `${event.contractAddress.toLowerCase()}:${event.batchId}`;
-    const t = ms(event.timestamp);
-    if (event.kind === 'AggregateDispatched' && t !== null) paired.set(key, { dispatch: t });
-    if (event.kind === 'AggregateFinalized' && t !== null && paired.has(key)) paired.get(key)!.finalized = t;
-  }
-  const latencies = [...paired.values()].filter(p => p.finalized !== undefined && p.finalized >= p.dispatch
-    && p.dispatch >= window.start && p.finalized <= window.end).map(p => (p.finalized! - p.dispatch) / 1000);
+  const latencies = observedFinanceBatchTimings(events)
+    .filter(timing => timing.dispatch >= window.start && timing.finalized <= window.end)
+    .map(timing => timing.seconds);
   const timedEvents = new Set(timed);
   const routeCounts = contracts.map(contract => ({ routeId: contract.routeId, role: contract.role,
     eventCount: events.filter(e => e.contractAddress.toLowerCase() === contract.address.toLowerCase() && timedEvents.has(e)).length }));

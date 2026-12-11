@@ -30,7 +30,10 @@ test("anonymous public pages show honest recorded scope and usable navigation", 
   }
 });
 
-test("known task lookup reaches its contract-scoped evidence page", async ({ page }) => {
+test("known task lookup reaches its contract-scoped evidence page", async ({ page, request }) => {
+  const response = await request.get('/api/v1' + knownTaskPath);
+  expect(response.status()).toBe(200);
+  const detail = await response.json();
   await page.goto("/explore");
   await page.getByLabel("Task ID, transaction hash, or contract address").fill(knownTask.taskId);
   await page.getByRole("button", { name: "Search observations", exact: true }).click();
@@ -41,8 +44,20 @@ test("known task lookup reaches its contract-scoped evidence page", async ({ pag
   await taskLink.click();
   await expect(page).toHaveURL(new RegExp(`${knownTask.taskId}$`));
   await expect(page.getByText(knownTask.taskId, { exact: true })).toBeVisible();
-  await expect(page.getByText(/^success$/i).first()).toBeVisible();
+  const stateNames = ['Initialized', 'Success', 'Partial success', 'Partial success settled', 'Failed'];
+  const state = detail.nativeState ? stateNames[detail.nativeState.code] : 'Not queried';
+  await expect(page.locator('.identity-panel').getByText(state, { exact: true })).toBeVisible();
   await expect(page.getByText(/not (?:checked|run|performed)|unverified/i).first()).toBeVisible();
+});
+
+test('the Explorer example opens an observed task from any identifier mode', async ({ page }) => {
+  await page.goto('/explore');
+  const taskPath = await page.locator('.sample-object').getAttribute('href');
+  expect(taskPath).toMatch(/^\/network\/tasks\/8453\//);
+  await page.getByLabel('Identifier type').selectOption('contract');
+  await page.getByRole('button', { name: 'Try an observed task', exact: true }).click();
+  await expect(page.getByLabel('Identifier type')).toHaveValue('task');
+  await expect(page.getByRole('region', { name: 'Search results' }).locator(`a[href="${taskPath}"]`)).toBeVisible();
 });
 
 test("unknown task lookup explains absence in the recorded scope", async ({ page }) => {

@@ -64,10 +64,10 @@ export function ExplorerSearch({ exampleTask, mode = "recorded_observations" }: 
   const [pending, setPending] = useState(false);
   const [matches, setMatches] = useState<LookupMatch[] | null>(null);
   const [error, setError] = useState("");
-  async function search(value: string) {
+  async function search(value: string, identifierType = type) {
     setPending(true); setError(""); setMatches(null);
     try {
-      const response = await fetch("/api/v1/explore/lookup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type, identifier: value.trim() }), cache: "no-store" });
+      const response = await fetch("/api/v1/explore/lookup", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: identifierType, identifier: value.trim() }), cache: "no-store" });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error?.message ?? result.message ?? "The search could not be completed.");
       if (!Array.isArray(result.matches)) throw new Error("Search results are temporarily unavailable.");
@@ -76,7 +76,7 @@ export function ExplorerSearch({ exampleTask, mode = "recorded_observations" }: 
     finally { setPending(false); }
   }
   return <section className="panel search-panel"><form onSubmit={(event) => { event.preventDefault(); void search(identifier); }}><label className="field-label" htmlFor="explorer-query">Task ID, transaction hash, or contract address</label><div className="search-controls"><div className="large-search"><Search size={19} /><input id="explorer-query" value={identifier} onChange={(event) => setIdentifier(event.target.value)} placeholder="Paste a public identifier, starting with 0x…" maxLength={256} autoComplete="off" spellCheck={false} required /></div><select aria-label="Identifier type" value={type} onChange={(event) => setType(event.target.value)}><option value="auto">Detect type</option><option value="task">Task ID</option><option value="transaction">Transaction hash</option><option value="contract">Contract address</option></select><button className="button button-primary" disabled={pending} type="submit">{pending ? "Searching…" : "Search observations"}<ArrowRight size={16} /></button></div><p className="small muted">Searches the {mode === "indexed_observations" ? "indexed" : "recorded"} coverage only. A task hash can also match a transaction; all matching objects are shown.</p></form>
-    {exampleTask && <button className="example-query" onClick={() => { setIdentifier(exampleTask); void search(exampleTask); }}>Try an observed task <ArrowRight size={13} /></button>}
+    {exampleTask && <button className="example-query" disabled={pending} onClick={() => { setIdentifier(exampleTask); setType("task"); void search(exampleTask, "task"); }}>Try an observed task <ArrowRight size={13} /></button>}
     <div aria-live="polite">{error && <p className="inline-error" role="alert">{error}</p>}{matches && <section className="lookup-results" aria-label="Search results"><div className="result-summary">{matches.length ? `${matches.length} matching ${matches.length === 1 ? "object" : "objects"}` : mode === "indexed_observations" ? "No match in this indexed scope" : "No match in this recorded scope"}</div>{matches.length === 0 && <p className="muted">Check the identifier and source coverage. This result does not establish that a task or transaction does not exist elsewhere.</p>}{matches.map((match) => <Link className="lookup-result" key={`${match.type}:${match.id}`} href={match.href}><div><span className="eyebrow">{match.type.toUpperCase()} · {match.chainId === 56 ? "BNB SMART CHAIN" : "BASE"}</span><strong>{match.label}</strong><span className="mono">{(match.taskId ?? match.transactionHash ?? match.contractAddress ?? match.id).slice(0, 18)}…</span></div><ArrowRight size={18} /></Link>)}</section>}</div>
   </section>;
 }
