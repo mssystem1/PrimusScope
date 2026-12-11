@@ -12,13 +12,14 @@
   },
   "packageManager": "npm@11.9.0",
   "overrides": {
-    "@ethersproject/providers": { "ws": "8.23.1" },
+    "ws": "$ws",
     "@vercel/oidc": { "@vercel/cli-config": "0.4.0" },
     "execa": { "cross-spawn": "7.1.2" }
   },
   "dependencies": {
     "@ethersproject/providers": "5.8.0",
-    "@vercel/oidc": "3.8.10"
+    "@vercel/oidc": "3.8.10",
+    "ws": "8.23.1"
   },
   "scripts": {
     "dev": "npm run dev --workspace @primusscope/web",
