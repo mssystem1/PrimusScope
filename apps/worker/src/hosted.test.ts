@@ -42,10 +42,40 @@ const advance: typeof runOnce = async (store, _rpc, domain) => {
   store.releaseLease(token);
   return { domain, outcome: 'advanced', toBlock } as RunReport;
 };
-it('commits both domains once when using the Blob write budget',async()=>{
- const store=await fixture(),publish=vi.spyOn(store,'publish'),before=(await store.read())!;
- const result=await collectHosted({store,collector:{...collector,intervalMinutes:60},commitOnce:true,rpcFor,runDomain:advance});
- expect(result.outcome).toBe('completed');expect(publish).toHaveBeenCalledTimes(1);const after=(await store.read())!;for(const domain of ['finance','network']as const)expect(BigInt(after.publication.snapshot[domain].coverage.toBlock)).toBe(BigInt(before.publication.snapshot[domain].coverage.toBlock)+1n);
+it('stages new ranges without loading existing events into the reducer and publishes the full history once', async () => {
+  const store = await fixture(), publish = vi.spyOn(store, 'publish'), before = (await store.read())!;
+  const original = before.publication.snapshot;
+  const newTime = new Date(Date.parse(original.network.coverage.toTime) + 1_000).toISOString();
+  const incoming = {
+    ...original.network.events[0]!, id: 'new-network-event',
+    blockNumber: String(BigInt(original.network.coverage.toBlock) + 1n),
+    blockHash: '0x' + '33'.repeat(32), transactionHash: '0x' + 'aa'.repeat(32),
+    timestamp: newTime,
+  };
+  const result = await collectHosted({
+    store, collector: { ...collector, intervalMinutes: 60 }, commitOnce: true, rpcFor,
+    async runDomain(local, rpc, domain, limits, sourceFactory) {
+      expect(local.readSnapshot()[domain].events).toEqual([]);
+      if (domain === 'finance') return advance(local, rpc, domain, limits, sourceFactory);
+      const current = local.getCheckpoint(domain);
+      const lease = local.acquireLease(domain, 'test')!;
+      local.commitRange(domain, lease.token, {
+        fromBlock: current.nextBlock, toBlock: current.nextBlock, previousBlockHash: current.blockHash,
+        toBlockHash: incoming.blockHash, toTime: newTime, observedAt: new Date().toISOString(), events: [incoming],
+      });
+      local.releaseLease(lease.token);
+      return { domain, outcome: 'advanced', toBlock: current.nextBlock } as RunReport;
+    },
+  });
+  expect(result.outcome).toBe('completed');
+  expect(publish).toHaveBeenCalledTimes(1);
+  const after = (await store.read())!.publication.snapshot;
+  expect(after.finance.events).toEqual(original.finance.events);
+  expect(after.network.events).toEqual([...original.network.events, incoming]);
+  expect(after.snapshotId).not.toBe(original.snapshotId);
+  for (const domain of ['finance', 'network'] as const) {
+    expect(BigInt(after[domain].coverage.toBlock)).toBe(BigInt(original[domain].coverage.toBlock) + 1n);
+  }
 });
 it('retries a failed cold archive read before lease admission without duplicate domain work',async()=>{
  const store=await fixture(),acquire=vi.spyOn(store,'acquireLease').mockRejectedValueOnce(new StorageError('SOURCE_UNAVAILABLE')),publish=vi.spyOn(store,'publish'),run=vi.fn(advance);

@@ -9,16 +9,18 @@ export class FetchRpc implements Rpc {
   requestsMade = 0;
   private readonly deadline: number;
   private lastStarted = 0;
-  constructor(private readonly endpoint: string, private readonly limits: RpcLimits = DEFAULT_RPC_LIMITS,
+  constructor(private readonly endpoint: string,
+    private readonly limits: RpcLimits & { deadlineAt?: number } = DEFAULT_RPC_LIMITS,
     private readonly request: typeof fetch = fetch) {
     if (!endpoints.has(endpoint)) throw new WorkerError('UNREGISTERED_RPC_ENDPOINT');
     if (!Number.isInteger(limits.maxRequests) || limits.maxRequests < 1 || limits.maxRequests > 2000
       || !Number.isInteger(limits.maxSeconds) || limits.maxSeconds < 1 || limits.maxSeconds > 600
       || limits.timeoutSeconds < 1 || limits.timeoutSeconds > 30 || limits.maxResponseBytes < 1
-      || limits.maxResponseBytes > 5_000_000 || limits.minIntervalMs < 0 || limits.minIntervalMs > 5000) {
+      || limits.maxResponseBytes > 5_000_000 || limits.minIntervalMs < 0 || limits.minIntervalMs > 5000
+      || (limits.deadlineAt !== undefined && !Number.isFinite(limits.deadlineAt))) {
       throw new WorkerError('INVALID_LIMITS');
     }
-    this.deadline = Date.now() + limits.maxSeconds * 1000;
+    this.deadline = Math.min(Date.now() + limits.maxSeconds * 1000, limits.deadlineAt ?? Infinity);
   }
   async call(method: string, params: unknown[]): Promise<unknown> {
     if (!methods.has(method) || !Array.isArray(params)) throw new WorkerError('INVALID_RPC_METHOD');

@@ -45,18 +45,20 @@ export async function recoverIndexer(options: {
     if (result.outcome === 'busy') { await pause(30_000); continue; }
     const domains = result.reports.filter(r => r.domain !== 'strategy');
     if (domains.length !== 2 || new Set(domains.map(r => r.domain)).size !== 2) return { outcome: 'failed', code: 'INCOMPLETE_DOMAIN_REPORTS' };
+    const strategy = result.reports.find(r => r.domain === 'strategy' && r.remainingBlocks !== undefined);
+    const tracked = strategy ? [...domains, strategy] : domains;
     options.report?.({ invocation, revision: result.revision,
-      remaining: Object.fromEntries(domains.map(r => [r.domain, r.remainingBlocks ?? null])),
+      remaining: Object.fromEntries(tracked.map(r => [r.domain, r.remainingBlocks ?? null])),
       strategyIssue: result.reports.some(r => r.domain === 'strategy' && r.outcome === 'failed') });
     // A completed range survives a finite invocation budget. Quarantine, capacity,
     // rate limits and other source failures must stop recovery for investigation.
-    if (domains.some(r => r.outcome === 'failed' && (!budgetErrors.has(r.code ?? '') || !r.committedRanges))) {
+    if (domains.some(r => r.outcome === 'failed' && !budgetErrors.has(r.code ?? ''))) {
       return { outcome: 'failed', code: 'DOMAIN_COLLECTION_FAILED' };
     }
-    if (domains.every(r => ['advanced', 'idle'].includes(r.outcome) && r.remainingBlocks === '0')) {
+    if (tracked.every(r => ['advanced', 'idle'].includes(r.outcome) && r.remainingBlocks === '0')) {
       return { outcome: 'caught_up', invocations: invocation, revision: result.revision };
     }
-    if (!domains.some(r => (r.committedRanges ?? 0) > 0)) return { outcome: 'incomplete', code: 'NO_PROGRESS' };
+    if (!tracked.some(r => (r.committedRanges ?? 0) > 0)) return { outcome: 'incomplete', code: 'NO_PROGRESS' };
   }
   return { outcome: 'incomplete', code: 'RECOVERY_INVOCATION_LIMIT' };
 }

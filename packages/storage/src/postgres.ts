@@ -10,6 +10,8 @@ export interface PublicationStore {
   /** Storage-specific bound for the temporary SQLite restore/export path. */
   readonly publicationMaxBytes?: number;
   read():Promise<PublishedState|null>;
+  /** Transfer the validated publication already loaded for an owned lease. */
+  takeLeasedState?(token: string): PublishedState;
   acquireLease(owner:string,seconds?:number):Promise<string|null>;
   renewLease(token:string,seconds?:number):Promise<void>;
   publish(token:string,expectedRevision:string,publication:HostedPublication):Promise<string>;

@@ -1,14 +1,12 @@
-import {readFile} from 'node:fs/promises';
 import AxeBuilder from '@axe-core/playwright';
 import {expect,test} from '@playwright/test';
 import {parseCsv} from './csv';
+import {assertProductionComparisonCsv} from './production-comparison';
 import canary from '../../data/quality/network-history-canary.json' with {type:'json'};
 
 // Production history readiness is a separate contract from fixture rendering.
 for(const range of ['7d','30d'])test(`production network ${range} compares two complete periods and ten reconciled metrics`,async({page,request},testInfo)=>{
   test.setTimeout(120000);
-  const health=await request.get('/api/v1/status/indexer');expect(health.status()).toBe(200);const status=await health.json();
-  expect(status.storage).toBe('hosted_blob');expect(status.publication).toBe('available');expect(status.collectorFailure).toBeNull();expect(status.domains.every((d:{stale:boolean;quarantined:boolean})=>!d.stale&&!d.quarantined)).toBe(true);
   const response=await request.get(`/api/v1/network/analytics?range=${range}&interval=day`);
   expect(response.status()).toBe(200);const body=await response.json(),data=body.comparison;
   expect(body.mode).toBe('indexed_observations');expect(body.analytics.missingTimestampCount).toBe(0);
@@ -16,7 +14,6 @@ for(const range of ['7d','30d'])test(`production network ${range} compares two c
   expect(Date.parse(body.coverage.fromTime)).toBeLessThanOrEqual(Date.parse(data.previous.from));
   expect(data.status).toBe('available');expect(data.current.complete).toBe(true);expect(data.previous.complete).toBe(true);
   expect(data.metrics).toHaveLength(10);
-  const measured=data.metrics.filter((m:{current:string|null;previous:string|null})=>m.current!==null&&m.previous!==null);
   for(const metric of data.metrics){
     for(const period of ['current','previous']){const n=(key:string)=>Number(data.metrics.find((m:{key:string})=>m.key===key)[period]);const empty=metric.key.startsWith('firstReport')?n('reportedRequests')===0:['reportCoverage','reportsPerRequest'].includes(metric.key)?n('reportedRequests')+n('unreportedRequests')===0:false;
       if(empty){expect(metric[period]).toBeNull();expect(metric.emptyValueLabel).toBeTruthy();}else expect(metric[period],metric.key+' '+period).not.toBeNull();}
@@ -41,14 +38,11 @@ for(const range of ['7d','30d'])test(`production network ${range} compares two c
   const panel=page.getByRole('region',{name:'Network activity · period comparison',exact:true});
   await expect(panel).toHaveAttribute('data-comparison-status','available');
   await expect(panel.locator('.strategy-comparison-row')).toHaveCount(10);
-  await expect(panel.locator('.comparison-bars rect')).toHaveCount(measured.length*2);
-  await expect(panel).not.toContainText('Needs both periods');if(measured.length===10)await expect(panel).not.toContainText('Unavailable');
-  const [download]=await Promise.all([page.waitForEvent('download'),panel.getByRole('button',{name:'Export comparison CSV for Network activity · period comparison',exact:true}).click()]);
-  const [header,...rows]=parseCsv(await readFile((await download.path())!,'utf8'));
-  expect(rows).toHaveLength(10);
-  for(const row of rows){const metric=data.metrics.find((m:{label:string})=>m.label===row[header.indexOf('metric')]);expect(metric).toBeTruthy();for(const [column,key]of [['current','current'],['previous','previous'],['absolute_change','delta']])expect(row[header.indexOf(column!)]).toBe(metric[key!]??'');}
-  for(const row of rows){const metric=data.metrics.find((m:{label:string})=>m.label===row[header.indexOf('metric')]);expect(row[header.indexOf('comparison_basis')]).toBe(metric.basis??'period_totals');}
+  const paired = await assertProductionComparisonCsv(page,panel,'Network activity · period comparison',body.snapshotId,[data],testInfo);
+  await expect(panel.locator('.comparison-bars rect')).toHaveCount(paired*2);
+  await expect(panel).not.toContainText('Needs both periods');if(paired===10)await expect(panel).not.toContainText('Unavailable');
   const size=await page.evaluate(()=>({width:document.documentElement.clientWidth,content:document.documentElement.scrollWidth}));expect(size.content).toBeLessThanOrEqual(size.width+1);
   const scan=await new AxeBuilder({page}).include('.network-comparison').withTags(['wcag2a','wcag2aa','wcag21aa','wcag22aa']).analyze();expect(scan.violations.map(v=>({id:v.id,targets:v.nodes.map(n=>n.target)}))).toEqual([]);
+  await page.evaluate(()=>{if(document.activeElement instanceof HTMLElement)document.activeElement.blur();});
   await testInfo.attach('network-'+range+'-'+testInfo.project.name,{body:await panel.screenshot(),contentType:'image/png'});
 });

@@ -183,7 +183,7 @@ export function mergeStrategyApyAnchors(strategy: FinanceStrategy, incoming: Str
 
 /** Separate archive budgets keep missing APY lookbacks from starving live flows. */
 export async function collectStrategyApyAnchors(previous: FinanceStrategy, options: {
-  stockRpc?: Rpc; headerRpc?: Rpc; maxAnchors?: number; now?: () => Date;
+  stockRpc?: Rpc; headerRpc?: Rpc; maxAnchors?: number; now?: () => Date; deadlineAt?: number;
 } = {}): Promise<{ strategy: FinanceStrategy; anchorIssueCode?: string }> {
   const maxAnchors = options.maxAnchors ?? 4;
   if (!Number.isInteger(maxAnchors) || maxAnchors < 1 || maxAnchors > 8) throw new WorkerError('STRATEGY_INVALID_ANCHOR_LIMIT');
@@ -191,9 +191,9 @@ export async function collectStrategyApyAnchors(previous: FinanceStrategy, optio
   if (!strategyApyAnchorTargets(strategy.samples, strategy.apyAnchors).length) return { strategy };
   const now = options.now ?? (() => new Date());
   const headerRpc = options.headerRpc ?? new FetchRpc(SENTIO_BSC_RPC,
-    { maxRequests: 80, maxSeconds: 60, timeoutSeconds: 5, maxResponseBytes: 1_000_000, minIntervalMs: 125 });
+    { maxRequests: 80, maxSeconds: 60, timeoutSeconds: 5, maxResponseBytes: 1_000_000, minIntervalMs: 125, deadlineAt: options.deadlineAt });
   const stockRpc = options.stockRpc ?? new FetchRpc(BLAST,
-    { maxRequests: 72, maxSeconds: 60, timeoutSeconds: 5, maxResponseBytes: 1_000_000, minIntervalMs: 350 });
+    { maxRequests: 72, maxSeconds: 60, timeoutSeconds: 5, maxResponseBytes: 1_000_000, minIntervalMs: 350, deadlineAt: options.deadlineAt });
   const skipped = new Set<string>();
   let added = 0;
   for (let attempt = 0; attempt < 16 && added < maxAnchors; attempt++) {
@@ -208,6 +208,7 @@ export async function collectStrategyApyAnchors(previous: FinanceStrategy, optio
     } catch {
       // Retain every accepted anchor, current stock and completed flow range.
       skipped.add(target.key);
+      if (options.deadlineAt !== undefined && Date.now() + 5000 >= options.deadlineAt) break;
     }
   }
   return { strategy, ...(strategyApyAnchorTargets(strategy.samples, strategy.apyAnchors).length ? { anchorIssueCode: 'APY_ANCHORS_PENDING' } : {}) };
@@ -446,15 +447,15 @@ export async function collectStrategyFlows(rpc: Rpc, stock: StrategySample, prev
     sourceUrls:[...new Set<NonNullable<FinanceStrategy['flowCoverage']>['sourceUrl']>([...(old?.sourceUrls??(old?[old.sourceUrl]:[])),sourceUrl,...(recoveredFromSecondary?[BLAST] as const:[])])], complete: true } };
 }
 
-export async function collectPublicStrategy(previous?: FinanceStrategy, rpcOverrides: { stockRpc?: Rpc; flowRpc?: Rpc; flowSourceUrl?: NonNullable<FinanceStrategy['flowCoverage']>['sourceUrl']; anchorStockRpc?: Rpc; anchorHeaderRpc?: Rpc; maxApyAnchors?: number; now?: () => Date } = {}): Promise<{ strategy: FinanceStrategy; flowIssueCode?: string; anchorIssueCode?: string }> {
+export async function collectPublicStrategy(previous?: FinanceStrategy, rpcOverrides: { stockRpc?: Rpc; flowRpc?: Rpc; flowSourceUrl?: NonNullable<FinanceStrategy['flowCoverage']>['sourceUrl']; anchorStockRpc?: Rpc; anchorHeaderRpc?: Rpc; maxApyAnchors?: number; now?: () => Date; deadlineAt?: number } = {}): Promise<{ strategy: FinanceStrategy; flowIssueCode?: string; anchorIssueCode?: string }> {
   const prior = FinanceStrategySchema.parse(previous ?? baseline());
   const now = rpcOverrides.now ?? (() => new Date());
-  const stockRpc = rpcOverrides.stockRpc ?? new FetchRpc(BLAST, { maxRequests: 50, maxSeconds: 60, timeoutSeconds: 5, maxResponseBytes: 1_000_000, minIntervalMs: 350 });
+  const stockRpc = rpcOverrides.stockRpc ?? new FetchRpc(BLAST, { maxRequests: 50, maxSeconds: 60, timeoutSeconds: 5, maxResponseBytes: 1_000_000, minIntervalMs: 350, deadlineAt: rpcOverrides.deadlineAt });
   // Supplied transports retain the existing Publicnode provenance unless their
   // caller names a different registered source. Production uses the keyless archive.
   const flowSourceUrl = rpcOverrides.flowSourceUrl ?? (rpcOverrides.flowRpc ? PUBLICNODE : SENTIO_BSC_RPC);
   const flowRpc = rpcOverrides.flowRpc ?? new StrategyArchiveRpc(new FetchRpc(SENTIO_BSC_RPC,
-    { maxRequests: 200, maxSeconds: 60, timeoutSeconds: 5, maxResponseBytes: 2_000_000, minIntervalMs: 125 }));
+    { maxRequests: 200, maxSeconds: 60, timeoutSeconds: 5, maxResponseBytes: 2_000_000, minIntervalMs: 125, deadlineAt: rpcOverrides.deadlineAt }));
   const sample = await stockSample(stockRpc, now);
   const previousHead=prior.samples.reduce((latest,current)=>BigInt(current.blockNumber)>BigInt(latest.blockNumber)?current:latest,prior.samples[0]??sample);
   if(BigInt(sample.blockNumber)<BigInt(previousHead.blockNumber)||Date.parse(sample.timestamp)<Date.parse(previousHead.timestamp))throw new WorkerError('STRATEGY_HEAD_BEHIND');
@@ -478,7 +479,7 @@ export async function collectPublicStrategy(previous?: FinanceStrategy, rpcOverr
   const anchors = await collectStrategyApyAnchors(strategy, {
     stockRpc: rpcOverrides.anchorStockRpc ?? rpcOverrides.stockRpc,
     headerRpc: rpcOverrides.anchorHeaderRpc ?? rpcOverrides.flowRpc,
-    maxAnchors: rpcOverrides.maxApyAnchors, now,
+    maxAnchors: rpcOverrides.maxApyAnchors, now, deadlineAt: rpcOverrides.deadlineAt,
   });
   return { ...anchors, ...(flowIssueCode ? { flowIssueCode } : {}) };
 }

@@ -233,6 +233,15 @@ export class BlobPublicationStore {
     if (!this.readOnly && this.ownedLease && this.ownedLease.expiresAt > this.now() && this.ownedState) return structuredClone(this.ownedState);
     const root = await this.root(); return root ? { revision: root.wire.revision, publication: await this.materialize(root) } : null;
   }
+  takeLeasedState(token: string): State {
+    this.writable();
+    if (!this.ownedState || this.ownedLease?.token !== token || this.ownedLease.expiresAt <= this.now()) {
+      throw new StorageError('LEASE_LOST');
+    }
+    const state = this.ownedState;
+    this.ownedState = null;
+    return state;
+  }
   async revision() { return (await this.root())?.wire.revision ?? null; }
   async initialize(input: HostedPublication): Promise<boolean> {
     this.writable(); const publication = validatePublication(input, this.publicationMaxBytes);

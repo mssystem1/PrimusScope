@@ -34,6 +34,8 @@ export async function GET(request: Request) {
   if (!blob&&process.env.PRIMUSSCOPE_NEON_HISTORY_ONLY==='1') return Response.json({code:'HISTORY_READ_ONLY'},{status:503,headers});
   if (!blob&&!connection) return Response.json({ code: 'DATABASE_NOT_CONFIGURED' }, { status: 503, headers });
   const started = Date.now();
+  // Leave a full minute for validation and the atomic Blob publication.
+  const collectionDeadline = started + 240_000;
   const strategyEnabled = process.env.PRIMUSSCOPE_STRATEGY_ENABLED === '1';
   try {
     const store = blob?new BlobPublicationStore({token:process.env.BLOB_READ_WRITE_TOKEN,partitionedWrites:true}):new PostgresPublicationStore(neonClient(connection!));
@@ -45,8 +47,8 @@ export async function GET(request: Request) {
         // Hourly collection must cover more than 10,000 Base blocks. Keep the
         // shared deadline and response limits; pace reads at at most 8/sec.
         maxRequests:blob?2000:600,
-        maxSeconds:Math.max(15,Math.min(strategyEnabled&&domain==='finance'?110:220,
-          Math.floor((240000-(Date.now()-started))/1000))),
+        maxSeconds: domain === 'finance' && strategyEnabled ? 85 : 220,
+        deadlineAt: collectionDeadline,
         timeoutSeconds:10,maxResponseBytes:2000000,minIntervalMs:blob?125:350,
       });
     if(blob&&(await store.revision())===null){
@@ -55,10 +57,19 @@ export async function GET(request: Request) {
     }
     const result = await collectHosted({ store,
       commitOnce:blob,
-      ...(strategyEnabled ? { collectStrategy: collectPublicStrategy } : {}),
+      ...(strategyEnabled ? { collectStrategy: previous => collectPublicStrategy(previous, {
+        deadlineAt: Math.min(collectionDeadline, Date.now() + 55_000),
+      }) } : {}),
       collector,
-      ...(blob?{limits:{maxBlocks:40000,chunkSize:5000,maxEventsPerChunk:250,leaseMs:600000}}:{}),
+      ...(blob?{limits:{maxBlocks:recoveryIdentity ? 100_000 : 40_000,chunkSize:5000,maxEventsPerChunk:250,leaseMs:600000}}:{}),
       rpcFor,
+      onProgress(phase, report) {
+        console.info(JSON.stringify({
+          component: 'collector', phase, elapsedMs: Date.now() - started,
+          rssMiB: Math.round(process.memoryUsage.rss() / 1024 ** 2),
+          ...(report && { domain: report.domain, outcome: report.outcome, code: report.code }),
+        }));
+      },
     });
     // Independent metadata retention must not roll back completed chain work.
     let retention=blob?'history_read_only':'unavailable';

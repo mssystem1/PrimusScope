@@ -31,7 +31,7 @@ jobs:
         env:
           E2E_DATA_MODE: blob
           E2E_BASE_URL: https://primus-scope.vercel.app
-        run: npx playwright test tests/e2e/network-production.spec.ts tests/e2e/finance-production.spec.ts
+        run: npx playwright test tests/e2e/production-health.spec.ts tests/e2e/network-production.spec.ts tests/e2e/finance-production.spec.ts
       - uses: actions/upload-artifact@v5
         if: always()
         with:

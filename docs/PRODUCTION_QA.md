@@ -11,7 +11,8 @@ Those production data requirements were missing from the earlier release checks.
 | --- | --- |
 | Unit | Equal adjacent windows, coverage gating, ten Network metrics, case-insensitive task identity, cohort cutoffs, percentage-point changes, empty cohorts, and per-event source provenance |
 | Fixture E2E | Shared Finance/Network comparison layout, loading feedback, keyboard and mobile flows, CSV values and accessibility |
-| Production Network E2E | Healthy collector; complete current and prior 7D/30D coverage; ten metrics; cohort/rate/latency reconciliation; raw archive CSV provider identity; comparison CSV calculation basis; desktop/mobile accessibility |
+| Production collector | Active Blob publication, successful runs, healthy source status and coverage within 90 minutes of the last known finalized head for both domains |
+| Production Network E2E | Complete current and prior 7D/30D coverage; ten metrics; cohort/rate/latency reconciliation; raw archive CSV provider identity; comparison CSV calculation basis; desktop/mobile accessibility |
 | Production Finance E2E | Complete 7D/30D route, flow and stock history; APY lookbacks without gaps; exact current/prior/delta arithmetic; eight shared-strategy metric rows and CSV values; U/eU and USDT/eUSDT routes; desktop/mobile accessibility |
 | Historical reference | An October 1 task and its exact transaction, log position and block hash, verified against Sentio and PublicNode |
 | Capacity | Real recovered dataset through publication encoding/decoding and the hosted collector; shared frozen web reads and a 4 GB collector allocation |
@@ -25,8 +26,15 @@ Run against production:
 
 ```sh
 E2E_DATA_MODE=blob E2E_BASE_URL=https://primus-scope.vercel.app \
-  npx playwright test tests/e2e/network-production.spec.ts tests/e2e/finance-production.spec.ts
+  npx playwright test tests/e2e/production-health.spec.ts \
+    tests/e2e/network-production.spec.ts tests/e2e/finance-production.spec.ts
 ```
+
+The collector check reports each affected source, its coverage and error code.
+The browser checks still run when collection is stale. They reconcile each CSV
+with the page that exported it, check exact decimal arithmetic and compare
+against API values when the snapshot IDs agree. A publication between the API
+and page reads can legitimately change the numbers.
 
 ## Archive admission
 
@@ -64,12 +72,15 @@ Ordinary mutable library readers still receive isolated copies. Blob's bounded
 processing guard is 256 MB with at most 400,000 Network events; these are
 application guards, separate from the provider's storage quota.
 
-The Blob collector's SQLite reducer runs in memory and keeps one current
-snapshot payload. Event and range rows remain available for rollback and
-duplicate checks; accepted history remains in Blob. This avoids Vercel's
-[500 MB temporary-filesystem limit](https://vercel.com/docs/functions/runtimes#file-system-support)
-and repeated full snapshot files/WAL growth. A full recovered-data collector
-profile completed in 76 seconds at 2.75 GiB peak RSS under the 4 GB allocation.
+The December 11 QA failures exposed both stale collection and comparison tests
+that sometimes read different snapshots. Vercel killed hourly collectors for
+memory exhaustion while the retained publication was still within its byte and
+event limits. The in-memory SQLite reducer now stages only this run's new
+events. The collector appends them to the leased history and validates the
+complete publication before updating the Blob manifest. A replay with
+239,975 retained Network events completed in 24 seconds at 1.31 GiB peak RSS
+with simulated chain reads and Blob transport. Phase timing and RSS now appear
+in the hosted collector logs.
 
 Blob lease admission retries one failed cold archive read before any lease or
 domain work is committed. Verified immutable parts can be reused on that retry;

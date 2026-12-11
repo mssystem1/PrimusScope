@@ -41,6 +41,15 @@ it('continues a budget-limited job only after validated progress', async () => {
   expect(await recoverIndexer({ invoke })).toMatchObject({ outcome: 'caught_up', invocations: 2 });
 });
 
+it('continues recovering shared strategy flows after both chain checkpoints reach their targets', async () => {
+  const first = response('0', { committedRanges: 0 });
+  const complete = response('0', { committedRanges: 0 });
+  first.body.reports[2] = { domain: 'strategy', outcome: 'advanced', code: null, remainingBlocks: '20000', committedRanges: 1 };
+  complete.body.reports[2] = { domain: 'strategy', outcome: 'advanced', code: null, remainingBlocks: '0', committedRanges: 1 };
+  const invoke = vi.fn().mockResolvedValueOnce(first).mockResolvedValueOnce(complete);
+  expect(await recoverIndexer({ invoke })).toMatchObject({ outcome: 'caught_up', invocations: 2 });
+});
+
 it('stops at capacity, quarantine, provider cooldown or no progress instead of masking failure', async () => {
   for (const first of [{ status: 503, body: { code: 'CAPACITY_EXCEEDED', payload: 'private' } },
     response('100', { outcome: 'failed', code: 'CHECKPOINT_HASH_CHANGED' }),

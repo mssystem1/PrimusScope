@@ -142,6 +142,19 @@ describe('Blob durable publication protocol', () => {
     await expect(stale.publish(successor!, '7', seed)).rejects.toMatchObject({ code: 'PUBLICATION_CONFLICT' });
   });
 
+  it('transfers the loaded state once to its lease owner without affecting the retained publication', async () => {
+    const client = store(new FakeCAS()), seed = publication();
+    await client.initialize(seed);
+    const token = (await client.acquireLease('collector'))!;
+    expect(() => client.takeLeasedState('another-owner')).toThrowError(expect.objectContaining({ code: 'LEASE_LOST' }));
+    const state = client.takeLeasedState(token);
+    expect(state.publication).toEqual(seed);
+    expect(() => client.takeLeasedState(token)).toThrowError(expect.objectContaining({ code: 'LEASE_LOST' }));
+    state.publication.snapshot.network.events.length = 0;
+    expect((await client.read())?.publication.snapshot.network.events).toEqual(seed.snapshot.network.events);
+    await client.releaseLease(token);
+  });
+
   it('publishes once per lease with two writes total and preserves last bytes on quota failure', async () => {
     const transport = new FakeCAS(), client = store(transport), seed = publication();
     await client.initialize(seed); const token = (await client.acquireLease('worker'))!;

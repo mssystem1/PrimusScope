@@ -29,6 +29,13 @@ describe('FetchRpc', () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
+  it('refuses to start a request that could run past the shared deadline', async () => {
+    const fetcher = vi.fn();
+    const rpc = new FetchRpc(endpoint, { ...limits, deadlineAt: Date.now() + 500 }, fetcher as typeof fetch);
+    await expect(rpc.call('eth_chainId', [])).rejects.toMatchObject({ code: 'RUN_DEADLINE_EXHAUSTED' });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
   it('rejects oversized request and response bodies', async () => {
     const requestRpc = new FetchRpc(endpoint, { ...limits, maxRequests: 2 }, vi.fn() as typeof fetch);
     expect(await code(requestRpc.call('eth_getLogs', [{ data: 'x'.repeat(100_000) }]))).toBe('RPC_REQUEST_TOO_LARGE');

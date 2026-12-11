@@ -51,11 +51,16 @@ afterEach(() => {
 describe('scheduled collection route', () => {
   it('allows a verified recovery identity without an additional stored secret and ignores a spoofed run header',async()=>{
     delete process.env.CRON_SECRET;
+    vi.stubEnv('PRIMUSSCOPE_PUBLICATION_STORE', 'blob');
+    mocks.BlobPublicationStore.mockImplementation(function () { return { revision: async () => '1' }; });
     const run='https://github.com/mssystem1/PrimusScope/actions/runs/12345';
     mocks.verifyRecoveryToken.mockResolvedValueOnce({runUrl:run});mocks.collectHosted.mockResolvedValueOnce({outcome:'completed'});
     vi.spyOn(SDKDiagnosticsStore.prototype,'prune').mockResolvedValue();
     const response=await GET(new Request('https://collector.example/api/collect',{headers:{authorization:'Bearer short-lived-identity','X-PrimusScope-Recovery-Run':'https://github.com/mssystem1/PrimusScope/actions/runs/999'}}));
-    expect(response.status).toBe(200);expect(mocks.collectHosted.mock.calls[0][0].collector.runUrl).toBe(run);
+    expect(response.status).toBe(200);
+    expect(mocks.collectHosted.mock.calls[0][0]).toMatchObject({
+      collector: { runUrl: run }, limits: { maxBlocks: 100_000, chunkSize: 5000 },
+    });
   });
   it('records only a validated repository recovery URL with an authenticated run',async()=>{
     mocks.collectHosted.mockResolvedValue({outcome:'completed'});
@@ -109,8 +114,8 @@ describe('scheduled collection route', () => {
       return { outcome: 'completed' };
     });
     expect((await GET(request())).status).toBe(200);
-    expect(mocks.FetchRpc.mock.calls[0][1].maxSeconds).toBe(110);
-    expect(mocks.FetchRpc.mock.calls[1][1].maxSeconds).toBe(25);
+    expect(mocks.FetchRpc.mock.calls[0][1]).toMatchObject({ maxSeconds: 85, deadlineAt: 1_240_000 });
+    expect(mocks.FetchRpc.mock.calls[1][1]).toMatchObject({ maxSeconds: 220, deadlineAt: 1_240_000 });
   });
   it('rejects unauthorized requests before database setup or collection RPC work', async () => {
     const response = await GET(request('https://collector.example/api/collect', 'Bearer wrong'));

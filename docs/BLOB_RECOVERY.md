@@ -129,11 +129,20 @@ advance; the last observed head does not establish the current chain head.
 Restoring publication does not immediately fill the outage period. Each regular
 hourly run is bounded at 40,000 blocks per chain. The one-off
 [recovery workflow](../.github/workflows/recover-indexer.yml) invokes those same
-validated jobs consecutively until both observed finalized targets are reached.
+validated jobs consecutively, allowing up to 100,000 blocks per chain per
+invocation within the same request and runtime budgets. It checks both observed
+finalized targets and reported shared strategy flow progress.
 It stops after 80 invocations or 150 minutes, on capacity/quarantine/provider
 errors, or when no progress is possible. A busy scheduled collector gets its
-lease first; recovery waits and resumes. Separate shared-strategy flow
-reconciliation failures do not discard successfully validated chain ranges.
+lease first; recovery waits and resumes. Separate shared strategy flow
+reconciliation failures preserve successfully validated chain ranges.
+
+The Blob job holds the validated history from lease admission and reuses the
+SQLite reducer for only new events and checkpoints. Before the atomic write,
+it validates both domains with their retained events restored and checks the
+publication limits. RPC work stops within the collection budget so publication
+has time to finish. The collector logs phase, elapsed time and memory use
+without logging raw RPC or Blob data.
 
 The workflow uses a short-lived GitHub OIDC identity. The collector checks the
 RS256 signature against GitHub's public keys, exact issuer/audience, repository

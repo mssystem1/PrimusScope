@@ -77,7 +77,7 @@ describe('incremental worker with durable SQLite commits',()=>{
       const queries=rpc.calls.filter(c=>c.method==='eth_getLogs').map(c=>c.params[0]as {fromBlock:string;toBlock:string});
       expect(queries.every(q=>BigInt(q.toBlock)-BigInt(q.fromBlock)+1n<=5000n)).toBe(true);
       const count=rpc.requestsMade;
-      await expect(runOnce(store,rpc,'finance',{...limits,maxBlocks:40001},sourceFactory)).rejects.toThrow('INVALID_LIMITS');
+      await expect(runOnce(store,rpc,'finance',{...limits,maxBlocks:100001},sourceFactory)).rejects.toThrow('INVALID_LIMITS');
       expect(rpc.requestsMade).toBe(count);
     }finally{store.close();}
   });
