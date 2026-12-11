@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { PublicIndexerStatusSchema } from '@primusscope/data';
+import { PublicIndexerStatusSchema } from '@primusscope/data/indexer-status';
 
 test('production collector publishes fresh Finance and Network data', async ({ request }) => {
   test.setTimeout(60_000);
