@@ -150,6 +150,8 @@ test("source evidence links are explicit and safe without leaving the applicatio
 });
 
 test("chart values reconcile to the API and expose their definition and coverage", async ({ page, request }) => {
+  const startupErrors: string[] = [];
+  page.on('pageerror', error => startupErrors.push(error.message));
   const response = await request.get("/api/v1/network/summary");
   expect(response.status()).toBe(200);
   const network = await response.json();
@@ -173,6 +175,8 @@ test("chart values reconcile to the API and expose their definition and coverage
   expect(values).toHaveLength(16);
   expect(values.reduce((sum, row) => sum + row.requests, 0)).toBe(network.requestCount);
   expect(values.reduce((sum, row) => sum + row.reports, 0)).toBe(network.reportEventCount);
+  await expect(page.locator('.chart-container title').first()).toHaveText(/^Blocks \d+–\d+: \d+ requests, \d+ reports$/);
+  expect(startupErrors).toEqual([]);
 });
 
 test("developer playground runs the real anonymous snapshot API", async ({ page }) => {
