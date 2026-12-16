@@ -9,6 +9,18 @@ for(const range of ['7d','30d'])test(`production network ${range} compares two c
   test.setTimeout(120000);
   const response=await request.get(`/api/v1/network/analytics?range=${range}&interval=day`);
   expect(response.status()).toBe(200);const body=await response.json(),data=body.comparison;
+  if (range === '7d') {
+    const overviewResponse = await request.get('/api/v1/overview');
+    expect(overviewResponse.status()).toBe(200);
+    const overview = await overviewResponse.json();
+    expect(overview.requestCoverage.base.count).toBe(overview.network.requestCount);
+    await page.goto('/');
+    const panel = page.getByRole('region', { name: 'zkTLS requests by chain' });
+    const baseRow = panel.locator('.request-coverage-chain dd').first();
+    await expect(baseRow).toHaveText(/^[0-9,]+$/);
+    expect(Number((await baseRow.innerText()).replaceAll(',', ''))).toBeGreaterThan(overview.requestCoverage.combined.baseCount);
+    await expect(panel.getByText('Base + BSC total for shared dates', { exact: false })).toBeVisible();
+  }
   const requests = body.requestCoverage;
   expect(requests.bsc.chainId).toBe(56);
   expect(requests.base.chainId).toBe(8453);
@@ -53,7 +65,7 @@ for(const range of ['7d','30d'])test(`production network ${range} compares two c
   const size=await page.evaluate(()=>({width:document.documentElement.clientWidth,content:document.documentElement.scrollWidth}));expect(size.content).toBeLessThanOrEqual(size.width+1);
   const chains = page.getByRole('region', {name:'zkTLS requests by chain'});
   await expect(chains.getByText('BNB Smart Chain', {exact:false})).toBeVisible();
-  await expect(chains.getByText('Base + BSC total', {exact:true})).toBeVisible();
+  await expect(chains.getByText('Base + BSC total for shared dates', {exact:false})).toBeVisible();
   await expect(chains.locator('.request-coverage-total dd')).toHaveText(/^[0-9,]+$/);
   const scan=await new AxeBuilder({page}).include('.network-comparison').withTags(['wcag2a','wcag2aa','wcag21aa','wcag22aa']).analyze();expect(scan.violations.map(v=>({id:v.id,targets:v.nodes.map(n=>n.target)}))).toEqual([]);
   await page.evaluate(()=>{if(document.activeElement instanceof HTMLElement)document.activeElement.blur();});

@@ -289,3 +289,13 @@ details:not([open])>:not(summary){display:none}
 }
 .request-footnote { display: grid; gap: 8px; }
 .request-footnote .text-link { justify-self: start; }
+.request-coverage-chain dd { font-weight: 650; }
+.request-row-window {
+  display: block;
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 400;
+  line-height: 1.55;
+}
+.request-row-window > span { display: block; }

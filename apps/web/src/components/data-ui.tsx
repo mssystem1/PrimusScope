@@ -156,7 +156,7 @@ export function OverviewView({ snapshot, mode = "recorded_observations", indexer
     .map(event => `${event.contractAddress.toLowerCase()}:${event.batchId}`)).size;
   const latency = snapshot.finance.latencySamples[0] ?? observedFinanceBatchTimings(snapshot.finance.events)[0];
   return <div className="page-content"><PageIntro eyebrow="THE PRIMUS ECOSYSTEM, IN FOCUS" title="Ecosystem overview" description="Understand activity. Follow the evidence. Keep track of what matters."><Link className="button button-secondary" href="/explore"><Search size={15} />Explore a task</Link><SaveButton item={{ id: "view:network", title: "Network overview", href: "/network", domain: "view" }} /></PageIntro><ScopeBanner snapshot={snapshot} mode={mode} indexerStatus={indexerStatus} /><div className="overview-chain-scopes">
-    <RequestCoverage data={requests} period="Distinct task requests" reports={reports} />
+    <RequestCoverage data={requests} period="All indexed requests per chain" reports={reports} />
     <section className="panel request-coverage" aria-label="BSC Finance activity">
       <div className="panel-heading"><div><h2>BSC Finance activity</h2><p>BNB Smart Chain · 56 · all covered blocks</p></div></div>
       <dl className="request-coverage-counts">
