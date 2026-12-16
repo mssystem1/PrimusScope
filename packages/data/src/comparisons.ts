@@ -182,8 +182,9 @@ export function buildNetworkComparison(snapshot: ObservationSet, options: Analyt
     relevant.some(event => event.timestamp === null));
 }
 
-export function buildFinanceComparison(snapshot: ObservationSet, options: AnalyticsOptions = {}) {
-  const finance = buildFinanceAnalytics(snapshot, options);
+export function buildFinanceOperationsComparison(snapshot: ObservationSet, options: AnalyticsOptions = {},
+  finance = buildFinanceAnalytics(snapshot, options),
+) {
   const financeCoverage = snapshot.finance.coverage;
   const contracts = snapshot.finance.contracts.filter(contract => options.routeId === undefined || contract.routeId === options.routeId);
   const addresses = new Set(contracts.map(contract => contract.address.toLowerCase()));
@@ -199,10 +200,14 @@ export function buildFinanceComparison(snapshot: ObservationSet, options: Analyt
     countEvents(routeEvents, routePair.current.from, routePair.current.to, kind),
     countEvents(routeEvents, routePair.previous.from, routePair.previous.to, kind),
     routePair.current.complete, routePair.previous.complete));
-  const routeOperations = group(routePair.current, routePair.previous, routeMetrics, fixed,
+  return group(routePair.current, routePair.previous, routeMetrics, fixed,
     financeCoverage.completeForRegisteredContracts, routeEvents.some(event => event.timestamp === null));
+}
 
-  const strategyAnalytics = buildStrategyAnalytics(snapshot, options);
+export function buildStrategyComparison(snapshot: ObservationSet, options: AnalyticsOptions = {},
+  strategyAnalytics = buildStrategyAnalytics(snapshot, options),
+) {
+  const fixed = fixedPeriod(options);
   const strategy = combinedStrategy(snapshot);
   const flowCoverage = strategy.flowCoverage;
   const strategyHasMissing = strategy.flows.some(flow => flow.timestamp === null);
@@ -227,5 +232,12 @@ export function buildFinanceComparison(snapshot: ObservationSet, options: Analyt
   const strategyFlows = group(flowPair.current, flowPair.previous, flowMetrics, fixed,
     flowCoverage?.complete ?? false, strategyHasMissing);
   const strategyValue = compareStrategyStock(strategy.samples, strategyAnalytics.requestedFrom, strategyAnalytics.requestedTo, fixed, strategy.apyAnchors);
-  return { routeOperations, strategyFlows, strategyValue };
+  return { strategyFlows, strategyValue };
+}
+
+export function buildFinanceComparison(snapshot: ObservationSet, options: AnalyticsOptions = {}) {
+  return {
+    routeOperations: buildFinanceOperationsComparison(snapshot, options),
+    ...buildStrategyComparison(snapshot, options),
+  };
 }

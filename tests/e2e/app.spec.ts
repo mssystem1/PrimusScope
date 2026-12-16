@@ -115,6 +115,8 @@ test("vault analytics opens a contract-scoped public batch and preserves export 
   await page.goto("/finance");
   await page.locator(`a[href="${routePath}"]`).first().click();
   await expect(page.getByRole("heading", { name: "USDT / eUSDT vault route", exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Deposit and redeem activity · USDT / eUSDT', exact: true })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Shared strategy comparison', exact: true })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Export events", exact: true })).toHaveAttribute(
     "href", `/api/v1/exports/metrics.csv?domain=finance&routeId=${financeRouteIds[1]}`,
   );
@@ -152,10 +154,15 @@ test("source evidence links are explicit and safe without leaving the applicatio
 test("chart values reconcile to the API and expose their definition and coverage", async ({ page, request }) => {
   const startupErrors: string[] = [];
   page.on('pageerror', error => startupErrors.push(error.message));
-  const response = await request.get("/api/v1/network/summary");
+  const response = await request.get("/api/v1/overview");
   expect(response.status()).toBe(200);
-  const network = await response.json();
+  const { network, finance } = await response.json();
   await page.goto("/");
+  const requests = page.getByRole('region', { name: 'zkTLS requests by chain' });
+  await expect(requests.locator('.request-coverage-total dd')).toHaveText(network.requestCount.toLocaleString('en-US'));
+  await expect(requests.getByText('Outside request coverage', { exact: true })).toBeVisible();
+  const bsc = page.getByRole('region', { name: 'BSC Finance activity' });
+  await expect(bsc.locator('dd').first()).toHaveText(finance.eventCount.toLocaleString('en-US'));
   const definition = page.locator("details").filter({
     has: page.getByText("Definition & source", { exact: true }),
   }).first();

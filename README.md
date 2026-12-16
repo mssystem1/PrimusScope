@@ -50,7 +50,7 @@ outside the current product scope.
 | Module | What users can do | Live link |
 | --- | --- | --- |
 | **Overview** | See separate Finance and Network scopes, source freshness and updates to saved public objects. | [Overview](https://primus-scope.vercel.app/) |
-| **Finance** | Research U/eU and USDT/eUSDT route activity, observed batch lifecycles and the separately measured shared Unitas strategy. | [Finance](https://primus-scope.vercel.app/finance) |
+| **Finance** | Choose U/eU or USDT/eUSDT to inspect public batch activity. Open the Unitas dashboard for shared pool measurements. | [Finance](https://primus-scope.vercel.app/finance) · [Unitas](https://primus-scope.vercel.app/finance/unitas) |
 | **zkTLS Network** | Explore requests, per-attestor reports, request cohorts, first-report latency, withdrawals and callback failures within covered ranges. | [Network analytics](https://primus-scope.vercel.app/network) |
 | **Task & Proof Explorer** | Look up supported task IDs, transactions, registered contracts and batches; follow source evidence to task/batch detail views. | [Explorer](https://primus-scope.vercel.app/explore) |
 | **Research workspace** | Save public objects and analytical views in this browser, check for source/object changes and mark changes as reviewed. | [Workspace](https://primus-scope.vercel.app/workspace) |
@@ -65,8 +65,7 @@ aggregators covering **U/eU** and **USDT/eUSDT**. Route dashboards show observed
 dispatch, finalization, cancellation and step activity. Batch details preserve
 contract identity and original transaction links.
 
-Both routes reference a shared underlying Unitas strategy. PrimusScope presents
-that strategy once, with separate measurements for:
+Both routes reference a shared underlying Unitas strategy. Its own dashboard shows the public pool’s measurements. [Unitas strategy](https://primus-scope.vercel.app/finance/unitas)
 
 - **Assets / TVL in USDu units** and **sUSDu share supply**.
 - **NAV / exchange price** per share.
@@ -96,8 +95,9 @@ See [dashboard formulas and provenance](docs/ANALYTICS_DASHBOARDS.md) and
 
 ### Network: explain the observed lifecycle
 
-The separate Network source is a registered task contract on **Base, chain
-8453**. Its dashboards distinguish task requests from individual attestor
+The Network dashboard counts zkTLS requests from the registered task contract
+on **Base, chain 8453**. BSC task counts are outside current request coverage.
+The covered request total reflects the indexed Base contract. The dashboards distinguish task requests from individual attestor
 reports and from sampled native task state. Reports are not counted as
 independently verified proofs or protocol successes.
 
@@ -285,8 +285,8 @@ are documented in [SDK_TOOLS.md](docs/SDK_TOOLS.md).
 
 ## Review the product in five minutes
 
-1. Open [Finance](https://primus-scope.vercel.app/finance), compare the Primus
-   routes with the shared strategy section, change dates and inspect chart data.
+1. Choose a Primus vault to inspect its batches, or open Unitas for shared pool
+   assets, yield and flows. [Finance dashboard choices](https://primus-scope.vercel.app/finance)
 2. Open [Network](https://primus-scope.vercel.app/network), drill from a chart
    into matching events, then inspect a task or transaction source link.
 3. Save a public object/view and open

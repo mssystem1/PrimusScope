@@ -1,12 +1,13 @@
 import{readFile}from'node:fs/promises';
 import AxeBuilder from'@axe-core/playwright';
 import{expect,test}from'@playwright/test';
-import{knownTaskPath,knownTask,financeRouteIds}from'./fixtures';
+import{knownTaskPath,knownTask}from'./fixtures';
 import type{ComparisonGroup}from'@primusscope/data';
 import{parseCsv}from'./csv';
 
 test('period comparisons reconcile to the API, export exact amounts and survive saved links',async({page,request},testInfo)=>{
- await page.goto('/finance?range=custom&from=2026-10-01&to=2026-10-07&interval=day');
+ const selection = '?range=custom&from=2026-10-01&to=2026-10-07&interval=day';
+ await page.goto('/finance/unitas'+selection);
  const panel=page.getByRole('region',{name:'Shared strategy comparison',exact:true});await expect(panel).toBeVisible();
  await expect(panel.locator('.strategy-period-strip [data-period=prior]')).toContainText('24 Sept 2026 – 30 Sept 2026');
  const response=await(await request.get('/api/v1/finance/analytics?range=custom&from=2026-10-01&to=2026-10-07&interval=day')).json();
@@ -15,17 +16,19 @@ test('period comparisons reconcile to the API, export exact amounts and survive 
  const flows=rows.filter(row=>row[column('comparison_basis')]==='period_totals');
  expect(flows).toHaveLength(3);for(const[rowIndex,row]of flows.entries()){const metric=response.comparison.strategyFlows.metrics[rowIndex];expect(row[column('current')]).toBe(metric.current);expect(row[column('absolute_change')]).toBe(metric.delta);expect(row[column('snapshot_id')]).toMatch(/^[a-f0-9]{64}$/);expect(row[column('previous_from_utc')]).toBe('2026-09-24T00:00:00.000Z');}
  await testInfo.attach('period-comparison-'+testInfo.project.name,{body:await panel.screenshot(),contentType:'image/png'});
+ await page.goto('/finance'+selection);
  const operations=page.getByRole('region',{name:'Primus operations · period comparison',exact:true});
  await expect(operations).toHaveAttribute('data-comparison-status','unavailable');await expect(operations).toContainText('No fully covered history in this period.');
  await expect(operations.locator('.comparison-metric')).toHaveCount(0);await expect(operations.getByRole('button',{name:/Export comparison CSV/})).toHaveCount(0);
- await page.getByRole('button',{name:/^Save U \/ eU \+ USDT \/ eUSDT analytics/}).click();await page.goto('/workspace');
- const saved=page.getByRole('link',{name:/^U \/ eU \+ USDT \/ eUSDT analytics/});await expect(saved).toHaveAttribute('href',/from=2026-10-01/);await saved.click();await expect(panel.getByRole('region',{name:'Capital flows',exact:true}).locator('.comparison-bars')).toHaveCount(3);
+ await page.getByRole('link',{name:'View Unitas analytics',exact:true}).click();
+ await page.getByRole('button',{name:/^Save Unitas strategy analytics/}).click();await page.goto('/workspace');
+ const saved=page.getByRole('link',{name:/^Unitas strategy analytics/});await expect(saved).toHaveAttribute('href',/from=2026-10-01/);await saved.click();await expect(panel.getByRole('region',{name:'Capital flows',exact:true}).locator('.comparison-bars')).toHaveCount(3);
  await page.goto('/network?range=all');const network=page.getByRole('region',{name:'Network activity · period comparison',exact:true});await expect(network).toContainText('All available history has no equivalent preceding window.');await expect(network).toHaveAttribute('data-comparison-status','unavailable');
  const sizes=await page.evaluate(()=>({width:document.documentElement.clientWidth,content:document.documentElement.scrollWidth}));expect(sizes.content).toBeLessThanOrEqual(sizes.width+1);
 });
 
 test('all-history comparisons offer usable periods and show visual flows without empty tables',async({page,request},testInfo)=>{
- const route='/finance/vaults/'+financeRouteIds[0];
+ const route='/finance/unitas';
  await page.goto(route+'?range=all&interval=hour');
  const panel=page.getByRole('region',{name:'Shared strategy comparison',exact:true});
  await expect(panel).toContainText('All available history has no equivalent preceding window.');
@@ -57,7 +60,7 @@ test('all-history comparisons offer usable periods and show visual flows without
 
 test('the shared strategy comparison exports all metrics with their original time basis',async({page,request})=>{
  const query='?range=custom&from=2026-11-01&to=2026-11-07&interval=day';
- await page.goto('/finance'+query);
+ await page.goto('/finance/unitas'+query);
  const panel=page.getByRole('region',{name:'Shared strategy comparison',exact:true});
  const exportButton=panel.getByRole('button',{name:'Export comparison CSV for Shared strategy comparison',exact:true});
  await expect(page.getByRole('region',{name:/^Shared strategy.*comparison/})).toHaveCount(1);

@@ -11,6 +11,8 @@ afterEach(()=>vi.unstubAllGlobals());
 describe('saved public object observations and baselines',()=>{
  it('allows exact supported references and rejects external, ambiguous or private query routes',()=>{
   expect(watchReference(href)?.kind).toBe('task');expect(watchReference('/finance?range=7d')?.kind).toBe('view');expect(watchReference('/finance/vaults/united-stables-confidential-vault?range=30d')?.kind).toBe('view');
+  expect(watchReference('/finance/unitas?range=30d')).toMatchObject({kind:'view',domain:'finance',strategy:'unitas'});
+  expect(watchReference('/finance/unitas?routeId=united-stables-confidential-vault')).toBeNull();
   for(const input of ['//evil.test/network','/network?privateKey=secret','/network?range=7d&range=24h','/network?cursor=private','/network#private','/network/tasks/56/'+source.network.taskContract+'/'+task])expect(watchReference(input)).toBeNull();
  });
  it('projects minimal source data without raw event bodies or participant details',()=>{
@@ -41,6 +43,16 @@ describe('saved public object observations and baselines',()=>{
   const view={id:'view',href:'/network?range=7d&eventKind=ReportResult#activity'};
   const a=observeSavedObjects(source,[view],'recorded_observations')[0]!,b=structuredClone(source);b.network.coverage.toBlock=String(BigInt(b.network.coverage.toBlock)+1n);
   const compared=compareSaved(observeSavedObjects(b,[view],'recorded_observations')[0]!,{reviewedAt:source.generatedAt,observation:a});expect(compared.code).toBe('source_updated');expect(compared.detail).toContain('not a measured activity increase');expect(a.eventCount).toBeNull();
+ });
+ it('checks a saved Unitas dashboard against pool coverage instead of Primus batch coverage',()=>{
+  const views=[{id:'unitas',href:'/finance/unitas?range=7d'},{id:'batch-events',href:'/finance?range=7d'}];
+  const [pool,finance]=observeSavedObjects(source,views,'recorded_observations');
+  const next=structuredClone(source);
+  next.finance.coverage.toBlock=String(BigInt(next.finance.coverage.toBlock)+1n);
+  const [samePool,updatedFinance]=observeSavedObjects(next,views,'recorded_observations');
+  expect(pool).toMatchObject({kind:'view',domain:'finance',availability:'available'});
+  expect(samePool).toEqual(pool);
+  expect(updatedFinance?.contentHash).not.toBe(finance?.contentHash);
  });
  it('bounds strict request bodies and rejects private fields and duplicate IDs',()=>{
   expect(WatchRequestSchema.safeParse({items:[item],proof:'secret'}).success).toBe(false);expect(WatchRequestSchema.safeParse({items:[item,item]}).success).toBe(false);expect(WatchRequestSchema.safeParse({items:Array.from({length:51},(_,i)=>({...item,id:String(i)}))}).success).toBe(false);

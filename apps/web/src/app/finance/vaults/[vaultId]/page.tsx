@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { buildStrategyAnalytics, getReadOnlyServingState } from "@primusscope/data";
+import { getReadOnlyServingState } from "@primusscope/data";
 import { FinanceView } from "../../../../components/data-ui";
 import { FinanceAnalyticsDashboard } from '../../../../components/analytics-dashboards';
 import { AnalyticsSelectionError } from '../../../../components/analytics-controls';
@@ -13,6 +13,6 @@ export default async function VaultPage({ params, searchParams }: { params: Prom
   const parsed=parseAnalyticsPage(query,{range:'30d',interval:'day'});
   const options={...parsed.options,routeId:vaultId};
   const selectionQuery=Object.keys(query).length?'?'+analyticsQueryString(options):'';
-  return <FinanceView snapshot={snapshot} mode={mode} indexerStatus={indexerStatus} routeId={vaultId} selectionQuery={selectionQuery} strategyApy7d={parsed.error?null:buildStrategyAnalytics(snapshot,options).latest?.apy7d}
+  return <FinanceView snapshot={snapshot} mode={mode} indexerStatus={indexerStatus} routeId={vaultId} selectionQuery={selectionQuery}
     dashboard={parsed.error?<AnalyticsSelectionError action={'/finance/vaults/'+vaultId}/>:<FinanceAnalyticsDashboard snapshot={snapshot} options={options} action={'/finance/vaults/'+vaultId}/>}/>;
 }

@@ -18,7 +18,17 @@ for(const range of ['7d','30d'])test(`production Finance ${range} retains full f
     expect(group.status).toBe('available');expect(group.current.complete).toBe(true);expect(group.previous.complete).toBe(true);
     for(const m of group.metrics){expect(m.current,m.key+' current').not.toBeNull();expect(m.previous,m.key+' previous').not.toBeNull();expect(m.delta,m.key+' change').not.toBeNull();expect(rawDecimal(m.current!)-rawDecimal(m.previous!)).toBe(rawDecimal(m.delta!));if(m.key.startsWith('apy')){expect(m.deltaUnit).toBe('pp');expect(m.percentChange).toBeNull();}}
   }
-  await page.goto(`/finance?range=${range}&interval=day`);for(const name of ['U / eU','USDT / eUSDT'])await expect(page.getByRole('heading',{name,exact:true})).toBeVisible();
+  const query = `?range=${range}&interval=day`;
+  if (range === '7d') {
+    await page.goto('/finance' + query);
+    for (const name of ['U / eU', 'USDT / eUSDT']) {
+      await expect(page.getByRole('link', { name: `View ${name} analytics`, exact: true })).toBeVisible();
+    }
+    await page.getByRole('link', { name: 'View Unitas analytics', exact: true }).click();
+  } else {
+    await page.goto('/finance/unitas' + query);
+  }
+  await expect(page.getByRole('heading', { name: 'Shared Unitas strategy', exact: true })).toBeVisible();
   const panel=page.getByRole('region',{name:'Shared strategy comparison',exact:true});await expect(panel).toHaveAttribute('data-comparison-status','available');await expect(panel.locator('.strategy-comparison-row')).toHaveCount(8);await expect(panel.locator('.comparison-bars rect')).toHaveCount(16);await expect(panel).not.toContainText('Unavailable');
   const apy=page.getByRole('region',{name:'APY · 7D and 30D',exact:true});await expect(apy.getByLabel('APY measurement coverage',{exact:true})).not.toContainText('Gaps need');
   await assertProductionComparisonCsv(page,panel,'Shared strategy comparison',body.snapshotId,

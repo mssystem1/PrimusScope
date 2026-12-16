@@ -23,11 +23,11 @@ async function holdAnalyticsResponse(page: Page, path: string, range: string) {
 }
 
 test('comparison navigation shows progress while keeping the previous dashboard visible', async ({ page }) => {
-  const response = await holdAnalyticsResponse(page, '/finance', '30d');
+  const response = await holdAnalyticsResponse(page, '/finance/unitas', '30d');
   const progress = page.getByRole('progressbar', { name: 'Updating analytics' });
   const comparison = page.getByRole('region', { name: 'Shared strategy comparison', exact: true });
   try {
-    await page.goto('/finance?range=all&interval=hour');
+    await page.goto('/finance/unitas?range=all&interval=hour');
     await expect(page.getByLabel('Period', { exact: true })).toBeEnabled();
     const originalUrl = page.url();
     const compare30 = comparison.getByRole('link', { name: 'Compare 30 days', exact: true });
@@ -56,7 +56,7 @@ test('comparison navigation shows progress while keeping the previous dashboard 
     await expect(page.getByRole('status').filter({hasText:'Still loading 30 days'})).toBeVisible();
     response.release();
 
-    const selectedUrl = /\/finance\?range=30d&interval=hour$/;
+    const selectedUrl = /\/finance\/unitas\?range=30d&interval=hour$/;
     await expect(page).toHaveURL(selectedUrl);
     const legend = comparison.locator('.strategy-period-strip');
     await expect(legend.locator('[data-period=current]')).toContainText('Last 30 days');

@@ -8,6 +8,9 @@ test('Finance charts preserve both Primus routes and expose measured NAV, yield 
   await page.goto('/finance');
   await expect(page.getByRole('heading',{name:'U / eU',exact:true})).toBeVisible();
   await expect(page.getByRole('heading',{name:'USDT / eUSDT',exact:true})).toBeVisible();
+  await expect(page.getByRole('region',{name:'APY · 7D and 30D',exact:true})).toHaveCount(0);
+  await page.getByRole('link',{name:'View Unitas analytics',exact:true}).click();
+  await expect(page).toHaveURL(/\/finance\/unitas$/);
   const apy=page.getByRole('region',{name:'APY · 7D and 30D',exact:true});
   await expect(apy).toBeVisible();
   const response=await request.get('/api/v1/finance/analytics?range=30d&interval=day'),body=await response.json(),points=body.strategy.points;
@@ -50,6 +53,10 @@ test('Network dashboard reconciles request cohorts and exposes accessible time-s
   expect(await dashboard.getAttribute('data-snapshot-id')).toBe(body.snapshotId);
   const cohort=body.analytics.requestCohort;
   expect(cohort.requestsWithSubsequentReport).toBe(body.analytics.firstReportLatency.count);
+  const chains = dashboard.getByRole('region', {name:'zkTLS requests by chain'});
+  await expect(chains.getByText('Outside request coverage',{exact:true})).toBeVisible();
+  await expect(chains.getByText('Awaiting BSC coverage',{exact:true})).toBeVisible();
+  await expect(chains.locator('.request-coverage-total dd')).toHaveText(cohort.requestCount.toLocaleString('en-US'));
   const coverage=dashboard.locator('.analytics-kpi').filter({has:page.getByText('Requests with a later report',{exact:true})});
   const value=cohort.reportObservedRate===null?'—':new Intl.NumberFormat('en-US',{maximumFractionDigits:2}).format(cohort.reportObservedRate*100)+'%';
   await expect(coverage.locator('strong')).toHaveText(value);
@@ -69,29 +76,33 @@ test('Network dashboard reconciles request cohorts and exposes accessible time-s
 
 test('custom UTC periods survive sharing, saved views and route navigation, and expose missing history',async({page,request})=>{
   test.setTimeout(90000);
-  await page.goto('/finance?range=custom&interval=day&from=2026-10-01&to=2026-10-15');
+  await page.goto('/finance/unitas?range=custom&interval=day&from=2026-10-01&to=2026-10-15');
   const form=page.getByRole('form',{name:'Analytics period',exact:true});
   await expect(form.getByLabel('From date · UTC',{exact:true})).toHaveValue('2026-10-01');
   await expect(form.getByLabel('Through date · UTC',{exact:true})).toHaveValue('2026-10-15');
   const dashboard=page.locator('.analytics-dashboard');
   await expect(dashboard.locator('.analytics-coverage-card').filter({hasText:'Deposits / withdrawals / net flows'})).toContainText('Selected period covered');
-  const save=dashboard.getByRole('button',{name:/^Save U \/ eU \+ USDT \/ eUSDT analytics/});
+  const save=dashboard.getByRole('button',{name:/^Save Unitas strategy analytics/});
   const title=(await save.getAttribute('aria-label'))!.replace(/^Save /,'');
   await save.click();
   await page.evaluate(()=>{Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async(value:string)=>{(window as unknown as {copiedDashboard:string}).copiedDashboard=value;}}});});
   await dashboard.getByRole('button',{name:'Copy dashboard link',exact:true}).click();
   const shared=await page.evaluate(()=>(window as unknown as {copiedDashboard:string}).copiedDashboard);
   expect(new URL(shared).searchParams.get('from')).toBe('2026-10-01');
+  expect(new URL(shared).pathname).toBe('/finance/unitas');
   await page.goto('/workspace');await page.getByRole('link',{name:title,exact:true}).click();
   await expect(page).toHaveURL(/from=2026-10-01/);
-  await page.getByRole('link',{name:'View analytics',exact:true}).first().click();
+  await page.getByRole('link',{name:'← Finance overview',exact:true}).click();
+  await page.getByRole('link',{name:'View U / eU analytics',exact:true}).click();
   await expect(page).toHaveURL(/finance\/vaults\/.*from=2026-10-01/);
+  await expect(page.getByRole('region',{name:'Deposit and redeem activity · U / eU',exact:true})).toBeVisible();
+  await expect(page.getByRole('region',{name:'Shared strategy comparison',exact:true})).toHaveCount(0);
   await page.getByRole('link',{name:'← Finance overview',exact:true}).click();
   await expect(page).toHaveURL(/to=2026-10-15/);
   await page.goto('/finance?range=custom&from=2026-02-30&to=2026-03-02');
   await expect(page.getByRole('alert').filter({hasText:'Check the analytics dates'})).toBeVisible();
   await expect(page.locator('.analytics-dashboard')).toHaveCount(0);
-  await page.goto('/finance?range=custom&from=2030-01-01&to=2030-01-02');
+  await page.goto('/finance/unitas?range=custom&from=2030-01-01&to=2030-01-02');
   await expect(page.getByRole('region',{name:'TVL · underlying strategy',exact:true}).getByRole('img')).toHaveCount(0);
   const response=await request.get('/api/v1/network/analytics?range=all');const body=await response.json();
   const from=body.coverage.fromTime.slice(0,10),to=body.coverage.toTime.slice(0,10);

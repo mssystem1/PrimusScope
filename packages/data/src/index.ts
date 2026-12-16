@@ -25,6 +25,14 @@ export const MAX_EXPORT_ROWS = 5_000;
 const FINANCE_STATE_NAMES = ['Open', 'Dispatched', 'Finalized', 'Canceled'] as const;
 const NETWORK_STATE_NAMES = ['INIT', 'SUCCESS', 'PARTIAL_SUCCESS', 'PARTIAL_SUCCESS_SETTLED', 'FAILED'] as const;
 
+export function countTaskRequests(events: readonly NetworkEvent[]) {
+  const tasks = new Set<string>();
+  for (const event of events) {
+    if (event.kind === 'SubmitTask' && event.taskId) tasks.add(event.taskId.toLowerCase());
+  }
+  return tasks.size;
+}
+
 export type Freshness = {
   mode: ServingMode;
   state: 'recorded' | 'fresh' | 'stale' | 'clock_skew' | 'catching_up';
@@ -390,7 +398,7 @@ function repositoryFromSnapshot(snapshot:ObservationSet,clock:()=>Date,context:S
     return {
       ...base(), ...networkMetadata(), chainId: 8453 as const, contractAddress: snapshot.network.taskContract,
       totalEvents: events.length,
-      requestCount: new Set(events.filter(e => e.kind === 'SubmitTask' && e.taskId).map(e => e.taskId)).size,
+      requestCount: countTaskRequests(events),
       reportEventCount: events.filter(e => e.kind === 'ReportResult').length,
       withdrawalEventCount: events.filter(e => e.kind === 'WithdrawBalance').length,
       callbackFailureEventCount: events.filter(e => e.kind === 'CallbackFailed').length,

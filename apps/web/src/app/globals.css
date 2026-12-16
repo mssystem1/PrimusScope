@@ -244,3 +244,39 @@ details:not([open])>:not(summary){display:none}
 @media(max-width:1100px) and (min-width:761px){.strategy-comparison-columns,.strategy-comparison-row{grid-template-columns:minmax(115px,1fr) minmax(0,3fr) 100px;gap:14px}.strategy-comparison-columns>div,.strategy-row-values{gap:10px}}
 @media(max-width:760px){.strategy-comparison>.panel-heading{padding:20px 16px}.strategy-comparison>.panel-heading h2{font-size:18px}.strategy-comparison .comparison-actions,.strategy-comparison-empty{padding-left:16px;padding-right:16px}.strategy-comparison .comparison-actions{gap:8px}.strategy-period-strip{margin:0 16px 18px;padding:14px 12px;gap:10px;grid-template-columns:minmax(0,1fr) 16px minmax(0,1fr)}.strategy-period-strip strong{font-size:12px;gap:6px}.strategy-period-strip>div>span{font-size:11px}.strategy-period-strip>svg{width:15px}.strategy-period-strip>small{font-size:10px}.strategy-comparison-columns{display:none}.strategy-metric-group>header{padding:12px 16px}.strategy-metric-group>header>span{font-size:10px}.strategy-group-notice{padding:12px 16px}.strategy-comparison-row{grid-template-columns:minmax(0,1fr) 104px;grid-template-areas:'name visual' 'values values';gap:12px 16px;padding:16px}.strategy-row-name{grid-area:name}.strategy-row-visual{grid-area:visual}.strategy-row-values{grid-area:values;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px}.strategy-row-values dt{position:static;width:auto;height:auto;overflow:visible;clip:auto;white-space:normal;font-size:10px;color:var(--muted);margin-bottom:4px}.strategy-row-values strong{font-size:14px}.strategy-row-change{grid-column:1/-1;display:flex;align-items:baseline;gap:10px;border-top:1px solid var(--border-soft);padding-top:8px}.strategy-row-change dt{margin:0;flex-shrink:0}.strategy-row-change dd{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:baseline}.strategy-row-change strong{font-size:12px}.strategy-row-change dd>small{font-size:10px}.strategy-comparison-details{padding:12px 16px}}
 .strategy-comparison-controls{display:flex;align-items:center;gap:12px;flex-shrink:0}.strategy-comparison-controls .comparison-actions{display:inline-flex;flex-wrap:nowrap;gap:0;padding:0;border:1px solid var(--border);border-radius:6px;overflow:hidden}.strategy-comparison-controls .comparison-actions a{min-width:48px;min-height:42px;gap:4px;padding:8px 10px;border:0;border-right:1px solid var(--border);border-radius:0;background:transparent}.strategy-comparison-controls .comparison-actions a:last-child{border-right:0}.strategy-comparison-controls .comparison-actions a[aria-current=page]{background:#15382f}.strategy-comparison-controls>.button{min-height:44px;white-space:nowrap}
+.overview-chain-scopes {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 18px;
+  margin: 24px 0;
+}
+.request-coverage { min-width: 0; margin-bottom: 20px; }
+.overview-chain-scopes .request-coverage { margin-bottom: 0; }
+.request-coverage-counts { margin: 0; padding: 0 20px 14px; }
+.request-coverage-counts > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  align-items: baseline;
+  gap: 8px 16px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--border);
+}
+.request-coverage-counts > div:last-child { border-bottom: 0; }
+.request-coverage-counts dt small { margin-left: 4px; color: var(--muted); }
+.request-coverage-counts dt .chain-dot { margin-right: 7px; }
+.request-coverage-counts dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.request-coverage-counts dd.muted { font-size: 12px; }
+.request-coverage-total { font-weight: 650; }
+.request-coverage-total dd { color: var(--teal); }
+.finance-choices { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 24px; }
+.finance-choices .vault-card { display: flex; flex-direction: column; min-width: 0; }
+.finance-choices .vault-card-actions { margin-top: auto; }
+.finance-choices .token-mark.unitas { background: #222440; color: #b7acf8; }
+@media (max-width: 1100px) {
+  .finance-choices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 760px) {
+  .overview-chain-scopes, .finance-choices { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .request-coverage-counts { padding-inline: 16px; }
+  .finance-choices .vault-card > p { margin-block: 9px; }
+}
