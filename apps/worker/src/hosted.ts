@@ -19,7 +19,7 @@ type HostedOptions = {
   rpcFor?: (domain: Domain) => Rpc;
   runDomain?: typeof runOnce;
   collectStrategy?: (previous?:FinanceStrategy)=>Promise<{strategy:FinanceStrategy;flowIssueCode?:string;anchorIssueCode?:string}>;
-  onProgress?: (phase: string, report?: { domain: string; outcome: string; code?: string | null }) => void;
+  onProgress?: (phase: string, report?: { domain: string; outcome: string; code?: string | null; remainingBlocks?: string | null }) => void;
 };
 
 function stagePublication(initial: HostedPublication): HostedPublication {
@@ -90,6 +90,7 @@ export async function collectHosted(options: HostedOptions) {
           ? error.code : 'INDEXER_FAILED' });
       }
       if(domain==='finance'&&options.collectStrategy&&!local.getCheckpoint('finance').quarantined){
+        const firstStrategyReport = reports.length;
         const strategyLease=local.acquireLease('finance','strategy',240000);
         if(strategyLease)try{
           const previous = local.readSnapshot().finance.strategy;
@@ -111,6 +112,7 @@ export async function collectHosted(options: HostedOptions) {
           if(result.anchorIssueCode)reports.push({domain:'strategy',outcome:'idle',code:result.anchorIssueCode});
         }catch(error){reports.push({domain:'strategy',outcome:'failed',code:error instanceof WorkerError||error instanceof StorageError?error.code:'STRATEGY_COLLECTION_FAILED'});}
         finally{local.releaseLease(strategyLease.token);}
+        for (const report of reports.slice(firstStrategyReport)) options.onProgress?.('strategy_finished', report);
       }
       // Also publish safe failed-run status and completed ranges; never conceal quarantine.
       if(!options.commitOnce){const publication=local.exportPublication(options.collector);await options.store.renewLease(token);revision = await options.store.publish(token, revision, publication);}

@@ -7,16 +7,28 @@ const PROVIDER_BLOCK_LIMIT = 1_000n;
 const MAX_RANGE_BLOCKS = 100_000n;
 const MAX_LOGS = 1_000;
 const MAX_RESULT_BYTES = 2_000_000;
+const TRANSIENT_ERRORS = new Set(['HTTP_SERVER_ERROR', 'RPC_TRANSPORT_ERROR', 'REQUEST_TIMEOUT']);
 
 export class StrategyArchiveRpc implements Rpc {
-  constructor(private readonly rpc: Rpc) {}
+  constructor(private readonly rpc: Rpc, private retryTransientOnce = false) {}
 
   get requestsMade(): number {
     return this.rpc.requestsMade;
   }
 
+  private async read(method: string, params: unknown[]): Promise<unknown> {
+    try {
+      return await this.rpc.call(method, params);
+    } catch (error) {
+      if (!this.retryTransientOnce || !(error instanceof WorkerError) || !TRANSIENT_ERRORS.has(error.code)) throw error;
+      // Reuse the transport's request budget, pacing and absolute deadline.
+      this.retryTransientOnce = false;
+      return this.rpc.call(method, params);
+    }
+  }
+
   async call(method: string, params: unknown[]): Promise<unknown> {
-    if (method !== 'eth_getLogs') return this.rpc.call(method, params);
+    if (method !== 'eth_getLogs') return this.read(method, params);
 
     const [input] = params;
     if (params.length !== 1 || !input || typeof input !== 'object' || Array.isArray(input) || 'blockHash' in input) {
@@ -34,7 +46,7 @@ export class StrategyArchiveRpc implements Rpc {
     for (let start = from; start <= to; start += PROVIDER_BLOCK_LIMIT) {
       const limit = start + PROVIDER_BLOCK_LIMIT - 1n;
       const end = limit < to ? limit : to;
-      const result = await this.rpc.call(method, [{ ...filter,
+      const result = await this.read(method, [{ ...filter,
         fromBlock: `0x${start.toString(16)}`, toBlock: `0x${end.toString(16)}` }]);
       if (!Array.isArray(result)) throw new WorkerError('INVALID_RPC_RESPONSE');
       if (logs.length + result.length > MAX_LOGS) throw new WorkerError('RESPONSE_TOO_LARGE', true);

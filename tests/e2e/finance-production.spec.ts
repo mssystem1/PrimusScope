@@ -5,7 +5,13 @@ import{assertProductionComparisonCsv,rawDecimal}from'./production-comparison';
 for(const range of ['7d','30d'])test(`production Finance ${range} retains full flows, stock/APY history and exact comparisons`,async({page,request},testInfo)=>{
   test.setTimeout(150000);
   const response=await request.get(`/api/v1/finance/analytics?range=${range}&interval=day`);expect(response.status()).toBe(200);const body=await response.json();expect(body.mode).toBe('indexed_observations');
-  expect(body.operations.historyComplete).toBe(true);expect(body.strategy.sampleHistoryComplete).toBe(true);expect(body.strategy.flowHistoryComplete).toBe(true);expect(body.strategy.sampleGaps).toEqual([]);
+  expect(body.operations.historyComplete, 'Finance route event coverage').toBe(true);
+  expect(body.strategy.sampleHistoryComplete, 'Shared strategy stock sample coverage').toBe(true);
+  const flowThrough = body.strategy.flowCoverage?.toTime ?? 'none';
+  expect(body.strategy.flowHistoryComplete,
+    `Shared strategy flows covered through ${flowThrough}, selection ends ${body.strategy.requestedTo}`,
+  ).toBe(true);
+  expect(body.strategy.sampleGaps).toEqual([]);
   expect(body.strategy.points.length).toBeGreaterThan(0);
   for(const point of body.strategy.points){expect(point.apy7d,point.label+' 7D lookback').not.toBeNull();expect(point.apy30d,point.label+' 30D lookback').not.toBeNull();}
   for(const group of Object.values(body.comparison)as {status:string;current:{complete:boolean};previous:{complete:boolean};metrics:{key:string;current:string|null;previous:string|null;delta:string|null;deltaUnit?:string;percentChange:number|null}[]}[]){

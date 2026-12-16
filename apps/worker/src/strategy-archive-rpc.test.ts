@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Rpc } from './rpc';
 import { StrategyArchiveRpc } from './strategy-archive-rpc';
+import { WorkerError } from './registry';
 
 const address = '0x385c279445581a186a4182a5503094ebb652ec71';
 const topics = [[`0x${'a'.repeat(64)}`, `0x${'b'.repeat(64)}`]];
@@ -58,6 +59,27 @@ describe('StrategyArchiveRpc', () => {
     const { rpc, call } = archiveWith([], { logs: [] });
     await expect(rpc.call('eth_getLogs', [filter])).rejects.toMatchObject({ code: 'INVALID_RPC_RESPONSE' });
     expect(call).toHaveBeenCalledTimes(2);
+  });
+
+  it('retries the same interrupted subquery once per collection', async () => {
+    const call = vi.fn<Rpc['call']>();
+    call.mockResolvedValueOnce([{ id: 'first' }])
+      .mockRejectedValueOnce(new WorkerError('HTTP_SERVER_ERROR'))
+      .mockResolvedValueOnce([{ id: 'second' }])
+      .mockResolvedValueOnce([{ id: 'third' }])
+      .mockRejectedValueOnce(new WorkerError('REQUEST_TIMEOUT'));
+    const rpc = new StrategyArchiveRpc({ call, get requestsMade() { return call.mock.calls.length; } }, true);
+    await expect(rpc.call('eth_getLogs', [filter])).resolves.toEqual([{ id: 'first' }, { id: 'second' }, { id: 'third' }]);
+    expect(call.mock.calls[1]).toEqual(call.mock.calls[2]);
+    await expect(rpc.call('eth_getBlockByNumber', ['0x64', false])).rejects.toMatchObject({ code: 'REQUEST_TIMEOUT' });
+    expect(rpc.requestsMade).toBe(5);
+  });
+
+  it('respects upstream rate limits without retrying', async () => {
+    const call = vi.fn<Rpc['call']>().mockRejectedValue(new WorkerError('RATE_LIMITED', false, 60));
+    const rpc = new StrategyArchiveRpc({ call, get requestsMade() { return call.mock.calls.length; } }, true);
+    await expect(rpc.call('eth_getLogs', [filter])).rejects.toMatchObject({ code: 'RATE_LIMITED', retryAfterSeconds: 60 });
+    expect(call).toHaveBeenCalledTimes(1);
   });
 
   it('enforces the aggregate log count', async () => {

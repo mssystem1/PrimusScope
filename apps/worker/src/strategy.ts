@@ -455,7 +455,7 @@ export async function collectPublicStrategy(previous?: FinanceStrategy, rpcOverr
   // caller names a different registered source. Production uses the keyless archive.
   const flowSourceUrl = rpcOverrides.flowSourceUrl ?? (rpcOverrides.flowRpc ? PUBLICNODE : SENTIO_BSC_RPC);
   const flowRpc = rpcOverrides.flowRpc ?? new StrategyArchiveRpc(new FetchRpc(SENTIO_BSC_RPC,
-    { maxRequests: 200, maxSeconds: 60, timeoutSeconds: 5, maxResponseBytes: 2_000_000, minIntervalMs: 125, deadlineAt: rpcOverrides.deadlineAt }));
+    { maxRequests: 200, maxSeconds: 60, timeoutSeconds: 5, maxResponseBytes: 2_000_000, minIntervalMs: 125, deadlineAt: rpcOverrides.deadlineAt }), true);
   const sample = await stockSample(stockRpc, now);
   const previousHead=prior.samples.reduce((latest,current)=>BigInt(current.blockNumber)>BigInt(latest.blockNumber)?current:latest,prior.samples[0]??sample);
   if(BigInt(sample.blockNumber)<BigInt(previousHead.blockNumber)||Date.parse(sample.timestamp)<Date.parse(previousHead.timestamp))throw new WorkerError('STRATEGY_HEAD_BEHIND');

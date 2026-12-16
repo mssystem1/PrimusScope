@@ -67,7 +67,7 @@ export async function GET(request: Request) {
         console.info(JSON.stringify({
           component: 'collector', phase, elapsedMs: Date.now() - started,
           rssMiB: Math.round(process.memoryUsage.rss() / 1024 ** 2),
-          ...(report && { domain: report.domain, outcome: report.outcome, code: report.code }),
+          ...(report && { domain: report.domain, outcome: report.outcome, code: report.code, remainingBlocks: report.remainingBlocks }),
         }));
       },
     });
