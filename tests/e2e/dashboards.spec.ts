@@ -54,9 +54,9 @@ test('Network dashboard reconciles request cohorts and exposes accessible time-s
   const cohort=body.analytics.requestCohort;
   expect(cohort.requestsWithSubsequentReport).toBe(body.analytics.firstReportLatency.count);
   const chains = dashboard.getByRole('region', {name:'zkTLS requests by chain'});
-  await expect(chains.getByText('Outside request coverage',{exact:true})).toBeVisible();
-  await expect(chains.getByText('Awaiting BSC coverage',{exact:true})).toBeVisible();
-  await expect(chains.locator('.request-coverage-total dd')).toHaveText(cohort.requestCount.toLocaleString('en-US'));
+  expect(body.requestCoverage.base.count).toBe(cohort.requestCount);
+  await expect(chains.getByText('No shared coverage',{exact:true})).toBeVisible();
+  await expect(chains.locator('.request-coverage-counts dd').first()).toHaveText(cohort.requestCount.toLocaleString('en-US'));
   const coverage=dashboard.locator('.analytics-kpi').filter({has:page.getByText('Requests with a later report',{exact:true})});
   const value=cohort.reportObservedRate===null?'—':new Intl.NumberFormat('en-US',{maximumFractionDigits:2}).format(cohort.reportObservedRate*100)+'%';
   await expect(coverage.locator('strong')).toHaveText(value);

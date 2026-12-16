@@ -18,6 +18,22 @@ the full contract-scoped task evidence. Withdrawals have no task ID in the
 published event projection. Requests, per-attestor reports, withdrawals and
 callback failures stay separate; none receives a proof-validity verdict.
 
+## Request counts by chain
+
+Overview and Network count distinct `SubmitTask` task IDs separately on Base
+and BNB Smart Chain. The combined count uses the same UTC dates on both chains.
+`requestCoverage` on the Overview and Network analytics endpoints gives each
+chain’s independent window and the counts in the shared window. A measured empty
+window returns zero. A window with no source coverage returns null.
+
+The BSC scan uses the SDK-registered proxy and exact event signature. The seed
+file records the scanned block hashes and times. The hourly collector starts at
+the next unscanned block, checks the implementation and upgrade logs, reconciles
+each request to its transaction receipt, and writes the compressed private Blob
+with a conditional update. Its saved coverage stays readable across retryable
+collection failures. Attestor reports, task detail and event-list exports use
+Base. [Official SDK contract registry](https://github.com/primus-labs/network-core-sdk/blob/ec157e816d108a6fabdd42cb3a83375618c217e0/src/config/constants.ts)
+
 ## Public API
 
 ```text

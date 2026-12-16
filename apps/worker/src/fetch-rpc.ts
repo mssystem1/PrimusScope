@@ -2,7 +2,7 @@ import { WorkerError } from './registry';
 import { DEFAULT_RPC_LIMITS, type Rpc, type RpcLimits } from './rpc';
 
 const methods = new Set(['eth_chainId', 'eth_getBlockByNumber', 'eth_getLogs', 'eth_getCode', 'eth_getStorageAt', 'eth_getTransactionReceipt', 'eth_call']);
-const endpoints = new Set(['https://bsc-rpc.publicnode.com', 'https://base-rpc.publicnode.com', 'https://bsc-mainnet.public.blastapi.io', 'https://bsc.rpc.sentio.xyz']);
+const endpoints = new Set(['https://bsc-rpc.publicnode.com', 'https://bsc.publicnode.com', 'https://56.rpc.thirdweb.com', 'https://base-rpc.publicnode.com', 'https://bsc-mainnet.public.blastapi.io', 'https://bsc.rpc.sentio.xyz']);
 
 /** Serverless transport: native HTTPS, finite budgets, no child processes or raw response retention. */
 export class FetchRpc implements Rpc {
@@ -62,7 +62,7 @@ export class FetchRpc implements Rpc {
         if (!parsed.error || typeof parsed.error.code !== 'number' || typeof parsed.error.message !== 'string') throw new WorkerError('INVALID_RPC_RESPONSE');
         const message = parsed.error.message.toLowerCase();
         if (/rate limit|too many requests|quota|credits?|daily limit|monthly limit|request limit/.test(message)) throw new WorkerError('RATE_LIMITED', false, retryAfter);
-        if (/archive/.test(message)) throw new WorkerError('RPC_ARCHIVE_UNAVAILABLE');
+        if (/archive|pruned history/.test(message)) throw new WorkerError('RPC_ARCHIVE_UNAVAILABLE');
         if (/block range|too many results|response size|query returned more|range too large/.test(message)) throw new WorkerError('RPC_RANGE_LIMIT', true);
         throw new WorkerError('RPC_ERROR');
       }

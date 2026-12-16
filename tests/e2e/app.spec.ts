@@ -156,11 +156,12 @@ test("chart values reconcile to the API and expose their definition and coverage
   page.on('pageerror', error => startupErrors.push(error.message));
   const response = await request.get("/api/v1/overview");
   expect(response.status()).toBe(200);
-  const { network, finance } = await response.json();
+  const { network, finance, requestCoverage } = await response.json();
   await page.goto("/");
   const requests = page.getByRole('region', { name: 'zkTLS requests by chain' });
-  await expect(requests.locator('.request-coverage-total dd')).toHaveText(network.requestCount.toLocaleString('en-US'));
-  await expect(requests.getByText('Outside request coverage', { exact: true })).toBeVisible();
+  expect(requestCoverage.base.count).toBe(network.requestCount);
+  await expect(requests.locator('.request-coverage-counts dd').first()).toHaveText(network.requestCount.toLocaleString('en-US'));
+  await expect(requests.getByText('No shared coverage', { exact: true })).toBeVisible();
   const bsc = page.getByRole('region', { name: 'BSC Finance activity' });
   await expect(bsc.locator('dd').first()).toHaveText(finance.eventCount.toLocaleString('en-US'));
   const definition = page.locator("details").filter({

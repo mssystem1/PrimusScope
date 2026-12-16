@@ -95,11 +95,13 @@ See [dashboard formulas and provenance](docs/ANALYTICS_DASHBOARDS.md) and
 
 ### Network: explain the observed lifecycle
 
-The Network dashboard counts zkTLS requests from the registered task contract
-on **Base, chain 8453**. BSC task counts are outside current request coverage.
-The covered request total reflects the indexed Base contract. The dashboards distinguish task requests from individual attestor
-reports and from sampled native task state. Reports are not counted as
-independently verified proofs or protocol successes.
+Overview and Network count distinct zkTLS task IDs from the registered
+**Base (8453)** and **BNB Smart Chain (56)** task contracts. The combined total
+uses the intersection of the chains’ indexed UTC windows, with each chain’s
+count shown for the same dates. Sources shows the BSC block range and contract.
+Hourly collection extends the BSC request index in its own compressed Blob.
+Attestor reports, response latency and task-state samples use Base coverage.
+See the [official SDK contract registry](https://github.com/primus-labs/network-core-sdk/blob/ec157e816d108a6fabdd42cb3a83375618c217e0/src/config/constants.ts).
 
 Users can filter by event type, task and inclusive block range; drill from a
 chart interval into matching events; page through results; and export the same
@@ -163,7 +165,7 @@ Technical references:
 flowchart TB
   accTitle: PrimusScope system overview
   accDescr: Public BSC and Base observations are validated and served through Blob and Next.js. Neon history is read-only. SDK attestation input stays in the browser; only consented diagnostic metadata reaches a separate private Blob path.
-  sources["Public chains<br/>BSC 56: Finance + shared strategy<br/>Base 8453: registered Network events"]
+  sources["Public chains<br/>BSC 56: Finance, strategy and task requests<br/>Base 8453: registered Network events"]
   collector["Hourly bounded collector<br/>Versioned ABIs, runtime / receipt checks<br/>Transactional SQLite job state"]
   observations[("Private Blob<br/>Validated public observations")]
   history[("Neon<br/>Read-only history")]

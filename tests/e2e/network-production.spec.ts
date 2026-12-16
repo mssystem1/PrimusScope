@@ -9,6 +9,15 @@ for(const range of ['7d','30d'])test(`production network ${range} compares two c
   test.setTimeout(120000);
   const response=await request.get(`/api/v1/network/analytics?range=${range}&interval=day`);
   expect(response.status()).toBe(200);const body=await response.json(),data=body.comparison;
+  const requests = body.requestCoverage;
+  expect(requests.bsc.chainId).toBe(56);
+  expect(requests.base.chainId).toBe(8453);
+  expect(requests.bsc.blocks).toBeTruthy();
+  expect(requests.combined).toBeTruthy();
+  expect(requests.combined.count).toBe(requests.combined.baseCount + requests.combined.bscCount);
+  expect(requests.combined.window.from).toBe(requests.selection.from);
+  expect(Date.parse(requests.combined.window.to)).toBeLessThanOrEqual(Date.parse(requests.selection.to));
+  expect(Date.parse(requests.combined.window.to)).toBeGreaterThan(Date.parse(requests.selection.to) - 6 * 3600_000);
   expect(body.mode).toBe('indexed_observations');expect(body.analytics.missingTimestampCount).toBe(0);
   expect(body.coverage.completeForRegisteredContracts).toBe(true);
   expect(Date.parse(body.coverage.fromTime)).toBeLessThanOrEqual(Date.parse(data.previous.from));
@@ -42,6 +51,10 @@ for(const range of ['7d','30d'])test(`production network ${range} compares two c
   await expect(panel.locator('.comparison-bars rect')).toHaveCount(paired*2);
   await expect(panel).not.toContainText('Needs both periods');if(paired===10)await expect(panel).not.toContainText('Unavailable');
   const size=await page.evaluate(()=>({width:document.documentElement.clientWidth,content:document.documentElement.scrollWidth}));expect(size.content).toBeLessThanOrEqual(size.width+1);
+  const chains = page.getByRole('region', {name:'zkTLS requests by chain'});
+  await expect(chains.getByText('BNB Smart Chain', {exact:false})).toBeVisible();
+  await expect(chains.getByText('Base + BSC total', {exact:true})).toBeVisible();
+  await expect(chains.locator('.request-coverage-total dd')).toHaveText(/^[0-9,]+$/);
   const scan=await new AxeBuilder({page}).include('.network-comparison').withTags(['wcag2a','wcag2aa','wcag21aa','wcag22aa']).analyze();expect(scan.violations.map(v=>({id:v.id,targets:v.nodes.map(n=>n.target)}))).toEqual([]);
   await page.evaluate(()=>{if(document.activeElement instanceof HTMLElement)document.activeElement.blur();});
   await testInfo.attach('network-'+range+'-'+testInfo.project.name,{body:await panel.screenshot(),contentType:'image/png'});

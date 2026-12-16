@@ -6,6 +6,9 @@ const mocks = vi.hoisted(() => ({
   neonClient: vi.fn(),
   PostgresPublicationStore: vi.fn(),
   BlobPublicationStore:vi.fn(),
+  readBscRequestBlob:vi.fn(),
+  writeBscRequestBlob:vi.fn(),
+  advanceBscRequests:vi.fn(),
   recordCollectorFailure:vi.fn(),
   verifyRecoveryToken:vi.fn(),
 }));
@@ -15,7 +18,12 @@ vi.mock('@primusscope/storage/postgres', () => ({
   neonClient: mocks.neonClient,
   PostgresPublicationStore: mocks.PostgresPublicationStore,
 }));
-vi.mock('@primusscope/storage/blob',()=>({BlobPublicationStore:mocks.BlobPublicationStore}));
+vi.mock('@primusscope/storage/blob',()=>({
+  BlobPublicationStore:mocks.BlobPublicationStore,
+  readBscRequestBlob:mocks.readBscRequestBlob,
+  writeBscRequestBlob:mocks.writeBscRequestBlob,
+}));
+vi.mock('@primusscope/worker/bsc-requests',()=>({advanceBscRequests:mocks.advanceBscRequests}));
 vi.mock('@primusscope/storage/collector-status',()=>({recordCollectorFailure:mocks.recordCollectorFailure}));
 vi.mock('../../../recovery-auth',()=>({verifyRecoveryToken:mocks.verifyRecoveryToken}));
 vi.mock('@primusscope/storage', () => ({ StorageError: class StorageError extends Error { constructor(readonly code='STORAGE_FAILED'){super(code);} } }));

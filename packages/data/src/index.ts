@@ -12,10 +12,12 @@ import {
   DataAccessError, getReadOnlyServingState, type ServingContext, type ServingMode,
 } from './serving';
 import { observedFinanceBatchTimings } from './analytics';
+import { countTaskRequests } from './request-coverage';
 export * from './serving';
 export * from './analytics';
 export * from './strategy-analytics';
 export * from './comparisons';
+export * from './request-coverage';
 
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/;
 const HASH = /^0x[0-9a-fA-F]{64}$/;
@@ -24,14 +26,6 @@ const FRESHNESS_SECONDS = 300;
 export const MAX_EXPORT_ROWS = 5_000;
 const FINANCE_STATE_NAMES = ['Open', 'Dispatched', 'Finalized', 'Canceled'] as const;
 const NETWORK_STATE_NAMES = ['INIT', 'SUCCESS', 'PARTIAL_SUCCESS', 'PARTIAL_SUCCESS_SETTLED', 'FAILED'] as const;
-
-export function countTaskRequests(events: readonly NetworkEvent[]) {
-  const tasks = new Set<string>();
-  for (const event of events) {
-    if (event.kind === 'SubmitTask' && event.taskId) tasks.add(event.taskId.toLowerCase());
-  }
-  return tasks.size;
-}
 
 export type Freshness = {
   mode: ServingMode;

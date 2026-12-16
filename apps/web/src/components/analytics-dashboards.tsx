@@ -1,3 +1,5 @@
+import type { BscRequestIndex } from '@primusscope/storage/bsc-requests';
+import { buildRequestCoverage } from '@primusscope/data';
 import { buildFinanceAnalytics, buildNetworkAnalytics, buildStrategyAnalytics, buildFinanceOperationsComparison, buildStrategyComparison, buildNetworkComparison, type AnalyticsOptions } from '@primusscope/data';
 import type { ObservationSet } from '@primusscope/api-schema';
 import { AnalyticsChart, type ChartRow } from './analytics-chart';
@@ -111,14 +113,15 @@ export function UnitasAnalyticsDashboard({ snapshot, options }: { snapshot: Obse
   </div></AnalyticsNavigation>;
 }
 
-export function NetworkAnalyticsDashboard({snapshot,options,preservedFields=[]}:{snapshot:ObservationSet;options:AnalyticsOptions;preservedFields?:[string,string][]}){
+export function NetworkAnalyticsDashboard({snapshot,bsc,options,preservedFields=[]}:{snapshot:ObservationSet;bsc:BscRequestIndex|null;options:AnalyticsOptions;preservedFields?:[string,string][]}){
   const data=buildNetworkAnalytics(snapshot,options),cohort=data.requestCohort,latency=data.firstReportLatency;
   const source=`Registered Primus Network task contract · Base · ${data.from.replace('T',' ').slice(0,16)}–${data.to.replace('T',' ').slice(0,16)} UTC. ${!data.hasCoverage?'No history in this selected period.':data.historyComplete?'Selected history is covered.':'Selected history is only partially covered.'}`;
   const hourCounts=data.hasCoverage?Array.from({length:24},(_,hour)=>({label:String(hour).padStart(2,'0')+':00',events:data.utcHourActivity.filter(row=>Number(row.hour.slice(11,13))===hour).reduce((sum,row)=>sum+row.eventCount,0)})):[];
-  return <AnalyticsNavigation><div className="analytics-dashboard" data-snapshot-id={snapshot.snapshotId}><Toolbar action="/network" options={options} scope="zkTLS Network analytics · Base" preservedFields={preservedFields}/>
+  return <AnalyticsNavigation><div className="analytics-dashboard" data-snapshot-id={snapshot.snapshotId}><Toolbar action="/network" options={options} scope="zkTLS Network analytics" preservedFields={preservedFields}/>
     <div className="analytics-scope-note"><strong>Traffic, response coverage and observed latency.</strong><p>Request cohorts and attestor reports are measured separately. A report is not a native SUCCESS state or a cryptographic proof check. Time series use block timestamps; {data.missingTimestampCount} untimed events are excluded.</p></div>
-    <RequestCoverage requests={data.hasCoverage ? cohort.requestCount : null}
-      period={`${analyticsViewTitle(options)} · ${data.historyComplete ? 'Selected period covered' : 'Measured coverage'}`} />
+    <RequestCoverage data={buildRequestCoverage(snapshot.network, bsc, {from:data.requestedFrom, to:data.requestedTo})}
+      period={analyticsViewTitle(options)} />
+    <div className="section-heading"><h2>Base activity and reports</h2></div>
     <div className="analytics-coverage-grid"><SelectionCoverage title="Network event history" complete={data.historyComplete} from={data.coveredFrom} to={data.coveredTo} requestedFrom={data.requestedFrom} requestedTo={data.requestedTo} empty={!data.hasCoverage}/></div>
     <NetworkComparison data={buildNetworkComparison(snapshot,options)} snapshotId={snapshot.snapshotId} periodLabels={comparisonLabels(options)} periodLinks={comparisonPeriods('/network',options,preservedFields)}/>
     <div className="analytics-kpis"><Kpi label="Attestor reports" value={data.hasCoverage?count(total(data.series,'ReportResult')):'—'} note="Per-attestor ReportResult events"/><Kpi label="Requests with a later report" value={cohort.reportObservedRate===null?'—':percent(cohort.reportObservedRate*100)} note={`${cohort.requestsWithSubsequentReport} of ${cohort.requestCount} observed request-cohort tasks`}/><Kpi label="First report · median / p90" value={seconds(latency.p50Seconds)+' / '+seconds(latency.p90Seconds)} note={`${latency.count} matched request/report pairs`}/></div>

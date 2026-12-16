@@ -1,6 +1,10 @@
 import { timingSafeEqual } from 'node:crypto';
 import { collectHosted } from '@primusscope/worker/hosted';
 import { FetchRpc } from '@primusscope/worker/fetch-rpc';
+import { advanceBscRequests } from '@primusscope/worker/bsc-requests';
+import { BscRequestIndexSchema } from '@primusscope/storage/bsc-requests';
+import { readBscRequestBlob, writeBscRequestBlob } from '@primusscope/storage/blob';
+import bscSeed from '../../../../../../data/observations/bsc-task-requests.json';
 import { collectPublicStrategy } from '@primusscope/worker/strategy';
 import { StorageError } from '@primusscope/storage';
 import { neonClient, PostgresPublicationStore } from '@primusscope/storage/postgres';
@@ -71,6 +75,22 @@ export async function GET(request: Request) {
         }));
       },
     });
+    const requestSeed = BscRequestIndexSchema.safeParse(bscSeed).data;
+    if (blob && requestSeed && process.env.BLOB_READ_WRITE_TOKEN && result.outcome !== 'busy' &&
+        Date.now() < started + 243_000) {
+      try {
+        const previous = await readBscRequestBlob(false);
+        if (previous && previous.index.from.hash !== requestSeed.from.hash) throw new StorageError('SEED_MISMATCH');
+        const latest = previous && BigInt(previous.index.to.block) >= BigInt(requestSeed.to.block)
+          ? previous.index : requestSeed;
+        const index = await advanceBscRequests(latest, started + 270_000);
+        if (!previous || index !== previous.index) await writeBscRequestBlob(index, previous?.etag);
+        console.info(JSON.stringify({ component: 'bsc-task-requests', coveredThrough: index.to.time }));
+      } catch (error) {
+        console.info(JSON.stringify({ component: 'bsc-task-requests', outcome: 'retry',
+          code: typeof error === 'object' && error && 'code' in error ? error.code : 'REQUEST_INDEX_UNAVAILABLE' }));
+      }
+    }
     // Independent metadata retention must not roll back completed chain work.
     let retention=blob?'history_read_only':'unavailable';
     if(!blob)try{await new SDKDiagnosticsStore(neonClient(connection!)).prune();retention='pruned';}catch{}

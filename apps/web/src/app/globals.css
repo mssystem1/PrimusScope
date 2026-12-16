@@ -280,3 +280,12 @@ details:not([open])>:not(summary){display:none}
   .request-coverage-counts { padding-inline: 16px; }
   .finance-choices .vault-card > p { margin-block: 9px; }
 }
+
+.request-window {
+  margin: 0 20px 10px;
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.65;
+}
+.request-footnote { display: grid; gap: 8px; }
+.request-footnote .text-link { justify-self: start; }

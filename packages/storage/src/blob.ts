@@ -3,6 +3,7 @@ import { gzipSync, gunzipSync } from 'node:zlib';
 import { get, put, BlobPreconditionFailedError } from '@vercel/blob';
 import { z } from 'zod';
 import { StorageError } from './errors';
+import { BscRequestIndexSchema, type BscRequestIndex } from './bsc-requests';
 import { MAX_BLOB_PUBLICATION_BYTES, validatePublication, type HostedPublication } from './publication';
 import { compactPublication, expandPublication } from './compact-publication';
 import { MAX_PARTITION_BYTES, PartitionReferencesSchema, decodePartition, planPartitionedPublication,
@@ -101,6 +102,25 @@ async function readBytes(stream: ReadableStream<Uint8Array>, maximum = MAX_ENVEL
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
   return bytes;
 }
+const BSC_REQUESTS_PATH = 'primusscope/bsc-task-requests-v1.json.gz';
+const BSC_REQUESTS_MAX_BYTES = 2_000_000;
+
+export async function readBscRequestBlob(useCache: boolean, transport = sdkTransport) {
+  const blob = await transport.get(BSC_REQUESTS_PATH, { access: 'private', useCache });
+  if (!blob) return null;
+  const compressed = await readBytes(blob.stream, BSC_REQUESTS_MAX_BYTES);
+  const decoded = gunzipSync(compressed, { maxOutputLength: BSC_REQUESTS_MAX_BYTES });
+  return { index: BscRequestIndexSchema.parse(JSON.parse(decoded.toString('utf8'))), etag: blob.etag };
+}
+
+export async function writeBscRequestBlob(index: BscRequestIndex, etag?: string, transport = sdkTransport) {
+  const decoded = Buffer.from(JSON.stringify(BscRequestIndexSchema.parse(index)));
+  if (decoded.length > BSC_REQUESTS_MAX_BYTES) throw new StorageError('CAPACITY_EXCEEDED');
+  return transport.put(BSC_REQUESTS_PATH, gzipSync(decoded), {
+    access: 'private', allowOverwrite: !!etag, ifMatch: etag,
+  });
+}
+
 function decodeRoot(bytes: Uint8Array, etag: string): Root {
   try {
     const raw = bytes[0] === 0x1f && bytes[1] === 0x8b ? gunzipSync(bytes, { maxOutputLength: MAX_ENVELOPE_BYTES }) : bytes;

@@ -5,7 +5,7 @@ import {
   CoverageSchema, FinanceEventSchema, NetworkEventSchema, ApiErrorSchema, Sha256Schema,
 } from "@primusscope/api-schema";
 import {
-  getOverview, getObservationSet, getSources, getFinanceVaults, getFinanceVault,
+  buildRequestCoverage, createReadOnlyRepository, getBscRequestIndex, getObservationSet, getSources, getFinanceVaults, getFinanceVault,
   getFinanceBatches, getFinanceBatch, getNetworkSummary, getNetworkEvents, getNetworkTask,
   lookupIdentifier, exportMetricsCsv, getReadOnlyServingState, getServingMode, getIndexerStatus, PublicIndexerStatusSchema,
   buildFinanceAnalytics, buildNetworkAnalytics, buildStrategyAnalytics, buildFinanceComparison, buildNetworkComparison,
@@ -75,7 +75,7 @@ function openApi() {
       '/finance/analytics':{get:{summary:'Finance route operations and separately attributed public Unitas strategy history',
         parameters:Object.entries(z.toJSONSchema(analyticsQuery).properties??{}).map(([name,schema])=>({name,in:'query',schema})),
         responses:{'200':{description:'UTC series, route activity, latency and shared strategy NAV, APY and public flows'},'400':{description:'Invalid selection'},'422':{description:'Unknown Finance route'}}}},
-      '/network/analytics':{get:{summary:'UTC network activity, cumulative requests, request-report cohorts and first-report latency',
+      '/network/analytics':{get:{summary:'Base and BSC task request counts with shared coverage, plus Base activity and report analytics',
         parameters:Object.entries(z.toJSONSchema(networkAnalyticsQuery).properties??{}).map(([name,schema])=>({name,in:'query',schema})),
         responses:{'200':{description:'Source-covered time series; report coverage is separate from task outcomes and proof validity'}}}},
       "/network/events": {get: {
@@ -116,7 +116,14 @@ export async function GET(request: NextRequest, context: Context) {
     const { segments: parts } = await context.params;
     const path = parts.join("/");
     const url = request.nextUrl;
-    if (path === "overview") { readQuery(url, emptyQuery); return jsonResponse(await getOverview()); }
+    if (path === "overview") {
+      readQuery(url, emptyQuery);
+      const [{snapshot, ...context}, bsc] = await Promise.all([getReadOnlyServingState(), getBscRequestIndex()]);
+      return jsonResponse({
+        ...createReadOnlyRepository(snapshot, () => new Date(), context).getOverview(),
+        requestCoverage: buildRequestCoverage(snapshot.network, bsc),
+      });
+    }
     if(path==='finance/analytics'){
       const query=readQuery(url,analyticsQuery),{snapshot,mode}=await getReadOnlyServingState();
       if(query.routeId&&!snapshot.finance.contracts.some(c=>c.routeId===query.routeId))throw new HttpError('UNSUPPORTED_SCOPE','Select a registered Finance route.',422);
@@ -125,9 +132,16 @@ export async function GET(request: NextRequest, context: Context) {
         operations:buildFinanceAnalytics(snapshot,options),strategy:buildStrategyAnalytics(snapshot,options),comparison:buildFinanceComparison(snapshot,options)});
     }
     if(path==='network/analytics'){
-      const query=readQuery(url,networkAnalyticsQuery),{snapshot,mode}=await getReadOnlyServingState();
-      return jsonResponse({mode,snapshotId:snapshot.snapshotId,coverage:snapshot.network.coverage,
-        analytics:buildNetworkAnalytics(snapshot,{range:'24h',interval:'hour',...query}),comparison:buildNetworkComparison(snapshot,{range:'24h',interval:'hour',...query})});
+      const query = readQuery(url, networkAnalyticsQuery);
+      const [{snapshot, mode}, bsc] = await Promise.all([getReadOnlyServingState(), getBscRequestIndex()]);
+      const options = {range:'24h' as const, interval:'hour' as const, ...query};
+      const analytics = buildNetworkAnalytics(snapshot, options);
+      return jsonResponse({mode, snapshotId:snapshot.snapshotId, coverage:snapshot.network.coverage,
+        analytics, comparison:buildNetworkComparison(snapshot, options),
+        requestCoverage:buildRequestCoverage(snapshot.network, bsc, {
+          from:analytics.requestedFrom, to:analytics.requestedTo,
+        }),
+      });
     }
     if (path === "health") {
       readQuery(url, emptyQuery); const {snapshot,mode} = await getReadOnlyServingState();
