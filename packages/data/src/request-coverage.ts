@@ -75,6 +75,7 @@ export function buildRequestCoverage(
     selection: selection ?? null,
     base,
     bsc: bnb,
+    indexedTotal: base.count === null && bnb.count === null ? null : (base.count ?? 0) + (bnb.count ?? 0),
     combined: sharedWindow ? {
       window: sharedWindow,
       baseCount: sharedBase,

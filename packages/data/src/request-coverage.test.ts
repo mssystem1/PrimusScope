@@ -30,6 +30,7 @@ describe('zkTLS request coverage by chain', () => {
     const coverage = buildRequestCoverage(network, bsc);
     expect(coverage.base.count).toBe(3);
     expect(coverage.bsc.count).toBe(1);
+    expect(coverage.indexedTotal).toBe(4);
     expect(coverage.combined).toMatchObject({
       window: { from: time(5), to: time(11) }, baseCount: 1, bscCount: 1, count: 2,
     });
@@ -43,5 +44,6 @@ describe('zkTLS request coverage by chain', () => {
     const missing = buildRequestCoverage(network, bsc, { from: time(13), to: time(15) });
     expect(missing.bsc.count).toBeNull();
     expect(missing.combined).toBeNull();
+    expect(missing.indexedTotal).toBe(1);
   });
 });

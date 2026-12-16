@@ -298,4 +298,3 @@ details:not([open])>:not(summary){display:none}
   font-weight: 400;
   line-height: 1.55;
 }
-.request-row-window > span { display: block; }

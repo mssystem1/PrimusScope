@@ -21,10 +21,11 @@ callback failures stay separate; none receives a proof-validity verdict.
 ## Request counts by chain
 
 Overview and Network count distinct `SubmitTask` task IDs separately on Base
-and BNB Smart Chain. The combined count uses the same UTC dates on both chains.
-`requestCoverage` on the Overview and Network analytics endpoints gives each
-chain’s independent window and the counts in the shared window. A measured empty
-window returns zero. A window with no source coverage returns null.
+and BNB Smart Chain. The displayed total adds the indexed counts for the windows
+shown beside each chain. `requestCoverage` on the Overview and Network analytics
+endpoints exposes that sum as `indexedTotal` and returns the comparable counts
+over the shared UTC window as `combined`. A measured empty window returns zero.
+A window with no source coverage returns null.
 
 The BSC scan uses the SDK-registered proxy and exact event signature. The seed
 file records the scanned block hashes and times. The hourly collector starts at

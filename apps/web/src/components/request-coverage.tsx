@@ -29,13 +29,8 @@ export function RequestCoverage({ data, period, reports }: {
           <dd>{chain.count === null ? 'No data in period' : count.format(chain.count)}</dd>
         </div>)}
       <div className="request-coverage-total">
-        <dt>Base + BSC total for shared dates
-          {!sameDates && combined && <span className="request-row-window">
-            {dates(combined.window)}
-            <span>{count.format(combined.baseCount)} Base · {count.format(combined.bscCount)} BSC</span>
-          </span>}
-        </dt>
-        <dd>{combined ? count.format(combined.count) : 'No shared coverage'}</dd>
+        <dt>Total indexed requests</dt>
+        <dd>{data.indexedTotal === null ? 'No data in period' : count.format(data.indexedTotal)}</dd>
       </div>
     </dl>
     <div className="panel-footnote request-footnote">

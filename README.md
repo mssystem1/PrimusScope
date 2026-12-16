@@ -96,9 +96,10 @@ See [dashboard formulas and provenance](docs/ANALYTICS_DASHBOARDS.md) and
 ### Network: explain the observed lifecycle
 
 Overview and Network count distinct zkTLS task IDs from the registered
-**Base (8453)** and **BNB Smart Chain (56)** task contracts. The combined total
-uses the intersection of the chains’ indexed UTC windows, with each chain’s
-count shown for the same dates. Sources shows the BSC block range and contract.
+**Base (8453)** and **BNB Smart Chain (56)** task contracts. The total indexed
+requests adds the displayed counts, whose coverage dates appear alongside them.
+The API also provides a same-date comparison for the overlapping UTC window.
+Sources shows the BSC block range and contract.
 Hourly collection extends the BSC request index in its own compressed Blob.
 Attestor reports, response latency and task-state samples use Base coverage.
 See the [official SDK contract registry](https://github.com/primus-labs/network-core-sdk/blob/ec157e816d108a6fabdd42cb3a83375618c217e0/src/config/constants.ts).

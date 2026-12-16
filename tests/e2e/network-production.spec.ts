@@ -13,13 +13,19 @@ for(const range of ['7d','30d'])test(`production network ${range} compares two c
     const overviewResponse = await request.get('/api/v1/overview');
     expect(overviewResponse.status()).toBe(200);
     const overview = await overviewResponse.json();
-    expect(overview.requestCoverage.base.count).toBe(overview.network.requestCount);
+    const indexed = overview.requestCoverage;
+    expect(indexed.base.count).toBe(overview.network.requestCount);
+    expect(indexed.indexedTotal).toBe(indexed.base.count + indexed.bsc.count);
     await page.goto('/');
     const panel = page.getByRole('region', { name: 'zkTLS requests by chain' });
-    const baseRow = panel.locator('.request-coverage-chain dd').first();
-    await expect(baseRow).toHaveText(/^[0-9,]+$/);
-    expect(Number((await baseRow.innerText()).replaceAll(',', ''))).toBeGreaterThan(overview.requestCoverage.combined.baseCount);
-    await expect(panel.getByText('Base + BSC total for shared dates', { exact: false })).toBeVisible();
+    const rows = panel.locator('.request-coverage-chain dd');
+    await expect(rows.first()).toHaveText(/^[0-9,]+$/);
+    await expect(rows.last()).toHaveText(/^[0-9,]+$/);
+    const displayedCounts = (await rows.allTextContents()).map(value => Number(value.replaceAll(',', '')));
+    expect(displayedCounts[0]).toBeGreaterThan(indexed.combined.baseCount);
+    await expect(panel.locator('.request-coverage-total dd')).toHaveText(
+      displayedCounts.reduce((sum, value) => sum + value, 0).toLocaleString('en-US'),
+    );
   }
   const requests = body.requestCoverage;
   expect(requests.bsc.chainId).toBe(56);
@@ -65,7 +71,7 @@ for(const range of ['7d','30d'])test(`production network ${range} compares two c
   const size=await page.evaluate(()=>({width:document.documentElement.clientWidth,content:document.documentElement.scrollWidth}));expect(size.content).toBeLessThanOrEqual(size.width+1);
   const chains = page.getByRole('region', {name:'zkTLS requests by chain'});
   await expect(chains.getByText('BNB Smart Chain', {exact:false})).toBeVisible();
-  await expect(chains.getByText('Base + BSC total for shared dates', {exact:false})).toBeVisible();
+  await expect(chains.getByText('Total indexed requests', {exact:true})).toBeVisible();
   await expect(chains.locator('.request-coverage-total dd')).toHaveText(/^[0-9,]+$/);
   const scan=await new AxeBuilder({page}).include('.network-comparison').withTags(['wcag2a','wcag2aa','wcag21aa','wcag22aa']).analyze();expect(scan.violations.map(v=>({id:v.id,targets:v.nodes.map(n=>n.target)}))).toEqual([]);
   await page.evaluate(()=>{if(document.activeElement instanceof HTMLElement)document.activeElement.blur();});
