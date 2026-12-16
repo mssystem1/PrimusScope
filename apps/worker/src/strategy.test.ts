@@ -125,6 +125,37 @@ describe('public strategy collector', () => {
     expect(result.flowIssueCode).toBe(failSecond?'FLOW_RATE_LIMITED':undefined);
     expect([...new Set(starts)]).toEqual([boundary+1n,boundary+10001n]);
   });
+  it('records the finalized live stock provider and falls back when it is rate-limited', async () => {
+    const prior = structuredClone(baseline);
+    const latest = prior.samples.at(-1)!;
+    const archive = historicalStockRpc(latest.blockNumber);
+    const live = historicalStockRpc(latest.blockNumber);
+    const flow = mockRpc(method => {
+      if (method === 'eth_chainId') return '0x38';
+      throw new Error('Unexpected flow request for an already covered head');
+    });
+    const fromLive = await collectPublicStrategy(prior, {
+      stockRpc: archive.rpc, liveStockRpc: live.rpc, flowRpc: flow,
+    });
+    expect(fromLive.strategy.samples.at(-1)?.sourceUrl).toBe('https://bsc-rpc.publicnode.com');
+    expect(archive.rpc.requestsMade).toBe(0);
+
+    const capped = mockRpc(() => { throw new WorkerError('RATE_LIMITED'); });
+    const recovered = await collectPublicStrategy(prior, {
+      stockRpc: archive.rpc, liveStockRpc: capped, flowRpc: flow,
+    });
+    expect(capped.requestsMade).toBe(1);
+    expect(recovered.strategy.samples.at(-1)?.sourceUrl).toBe('https://bsc-mainnet.public.blastapi.io');
+    expect(recovered.strategy.flowCoverage).toEqual(prior.flowCoverage);
+
+    const changed = historicalStockRpc(latest.blockNumber, { codeChanged: true });
+    const before = archive.rpc.requestsMade;
+    await expect(collectPublicStrategy(prior, {
+      stockRpc: archive.rpc, liveStockRpc: changed.rpc, flowRpc: flow,
+    })).rejects.toMatchObject({ code: 'STRATEGY_CODE_CHANGED' });
+    expect(archive.rpc.requestsMade).toBe(before);
+  });
+
   it.each([false,true])('refuses archive recovery without a verifiable retained event (empty history: %s)', async emptyHistory => {
     const prior = structuredClone(baseline), boundary = prior.flowCoverage!;
     if(emptyHistory)prior.flows=[];

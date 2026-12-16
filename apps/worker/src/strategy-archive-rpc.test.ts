@@ -32,6 +32,17 @@ describe('StrategyArchiveRpc', () => {
     expect(rpc.requestsMade).toBe(3);
   });
 
+  it('keeps Pocket log requests within its 500-block public limit', async () => {
+    const call = vi.fn<Rpc['call']>().mockResolvedValue([]);
+    const rpc = new StrategyArchiveRpc({ call, get requestsMade() { return call.mock.calls.length; } }, false, 500n);
+    const query = { ...filter, toBlock: '0x258' };
+    await expect(rpc.call('eth_getLogs', [query])).resolves.toEqual([]);
+    expect(call.mock.calls).toEqual([
+      ['eth_getLogs', [{ ...query, toBlock: '0x257' }]],
+      ['eth_getLogs', [{ ...query, fromBlock: '0x258' }]],
+    ]);
+  });
+
   it('delegates non-log methods unchanged', async () => {
     const { rpc, call } = archiveWith('0x38');
     await expect(rpc.call('eth_chainId', [])).resolves.toBe('0x38');

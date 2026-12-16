@@ -4,12 +4,16 @@ import { FinanceStrategySchema, type FinanceStrategy, type StrategySample } from
 import baselineData from '../../../data/strategy/unitas-history.json';
 import provenance from '../../../data/strategy/unitas-history-provenance.json';
 import { FetchRpc } from './fetch-rpc';
-import { SENTIO_BSC_RPC, StrategyArchiveRpc } from './strategy-archive-rpc';
+import { POCKET_BSC_RPC, SENTIO_BSC_RPC, StrategyArchiveRpc } from './strategy-archive-rpc';
 import { WorkerError, bytes, hash, header, hexQuantity, type Header } from './registry';
 import type { Rpc } from './rpc';
 
 const BLAST = 'https://bsc-mainnet.public.blastapi.io';
 const PUBLICNODE = 'https://bsc-rpc.publicnode.com';
+const PROVIDER_UNAVAILABLE = new Set([
+  'RATE_LIMITED', 'RPC_ARCHIVE_UNAVAILABLE', 'REQUEST_TIMEOUT', 'HTTP_SERVER_ERROR', 'RPC_TRANSPORT_ERROR',
+]);
+const providerUnavailable = (error: unknown) => error instanceof WorkerError && PROVIDER_UNAVAILABLE.has(error.code);
 const PROXY = '0xe9e8573bb351da16c6ee7ddac0cbc70b7f9784ae';
 const IMPLEMENTATION = '0x8d5e94c1eaae7d71ed4fcba2402e6b03380354f8';
 const VAULT = '0x385c279445581a186a4182a5503094ebb652ec71';
@@ -56,7 +60,7 @@ function asCode(error: unknown) {
   return code.startsWith('FLOW_') ? code : `FLOW_${code}`;
 }
 
-async function stockSample(rpc: Rpc, now: () => Date, requestedBlock?: bigint): Promise<StrategySample> {
+async function stockSample(rpc: Rpc, now: () => Date, requestedBlock?: bigint, sourceUrl: StrategySample['sourceUrl'] = BLAST): Promise<StrategySample> {
   if (hexQuantity(await rpc.call('eth_chainId', [])) !== 56n) throw new WorkerError('STRATEGY_WRONG_CHAIN');
   const tag = requestedBlock === undefined ? 'finalized' : qty(requestedBlock);
   const initial = header(await rpc.call('eth_getBlockByNumber', [tag, false]), requestedBlock);
@@ -92,7 +96,7 @@ async function stockSample(rpc: Rpc, now: () => Date, requestedBlock?: bigint): 
   const confirmed = header(await rpc.call('eth_getBlockByNumber', [block, false]), initial.number);
   if (confirmed.hash !== initial.hash) throw new WorkerError('STRATEGY_BLOCK_CHANGED');
   return { blockNumber: String(initial.number), blockHash: initial.hash, timestamp: initial.time,
-    observedAt: now().toISOString(), sourceUrl: BLAST, totalAssetsRaw: String(assets), totalSupplyRaw: String(supply),
+    observedAt: now().toISOString(), sourceUrl, totalAssetsRaw: String(assets), totalSupplyRaw: String(supply),
     exchangeRateRaw: String(rate), unvestedRaw: String(vested) };
 }
 
@@ -280,29 +284,53 @@ export function reconcileStrategyLogReads(groups:unknown[],from:bigint,to:bigint
   return raw;
 }
 
+async function supplyAt(rpc: Rpc, fallback: Rpc, expected: Header) {
+  const block = qty(expected.number);
+  const read = async (client: Rpc) => {
+    const observed = header(await client.call('eth_getBlockByNumber', [block, false]), expected.number);
+    if (observed.hash !== expected.hash) throw new WorkerError('FLOW_ACCOUNTING_HASH_MISMATCH');
+    return uintWord(await fixedCall(client, VAULT, 'totalSupply()', block));
+  };
+  try {
+    return await read(rpc);
+  } catch (error) {
+    if (!providerUnavailable(error) || fallback === rpc) throw error;
+    return read(fallback);
+  }
+}
+
 /** Reuses every flow/header/receipt/accounting guard for bounded historical recovery. */
 export async function collectStrategyFlows(rpc: Rpc, stock: StrategySample, previous: FinanceStrategy, now: () => Date, accountingRpc:Rpc,
-  options: { sourceUrl?: NonNullable<FinanceStrategy['flowCoverage']>['sourceUrl']; maxBlocks?: number } = {}): Promise<Pick<FinanceStrategy, 'flows' | 'flowCoverage'>> {
+  options: { sourceUrl?: NonNullable<FinanceStrategy['flowCoverage']>['sourceUrl']; maxBlocks?: number; verifyRetainedEvent?: boolean } = {}): Promise<Pick<FinanceStrategy, 'flows' | 'flowCoverage'>> {
   const maxBlocks = options.maxBlocks ?? 10_000, sourceUrl = options.sourceUrl ?? PUBLICNODE;
   if (!Number.isInteger(maxBlocks) || maxBlocks < 1 || maxBlocks > 100_000) throw new WorkerError('INVALID_LIMITS');
   if (hexQuantity(await rpc.call('eth_chainId', [])) !== 56n) throw new WorkerError('FLOW_WRONG_CHAIN');
+  const evidence = async (method: string, params: unknown[]) => {
+    try {
+      return await rpc.call(method, params);
+    } catch (error) {
+      if (!providerUnavailable(error) || accountingRpc === rpc) throw error;
+      return accountingRpc.call(method, params);
+    }
+  };
+
   const target = BigInt(stock.blockNumber);
   const old = previous.flowCoverage?.complete ? previous.flowCoverage : null;
   const from = strategyFlowStart(previous, target);
   if (from > target) return { flows: previous.flows, flowCoverage: previous.flowCoverage };
   let to = from + BigInt(maxBlocks - 1) < target ? from + BigInt(maxBlocks - 1) : target;
-  const publicTarget = header(await rpc.call('eth_getBlockByNumber', [qty(target), false]), target);
+  const publicTarget = header(await evidence('eth_getBlockByNumber', [qty(target), false]), target);
   if (publicTarget.hash !== stock.blockHash) throw new WorkerError('FLOW_TARGET_HASH_MISMATCH');
   let previousBoundary:Header|null=null;
   if (old) {
-    const boundary = header(await rpc.call('eth_getBlockByNumber', [qty(BigInt(old.toBlock)), false]), BigInt(old.toBlock));
+    const boundary = header(await evidence('eth_getBlockByNumber', [qty(BigInt(old.toBlock)), false]), BigInt(old.toBlock));
     previousBoundary=boundary;
     if (boundary.time !== old.toTime || (old.toBlockHash&&boundary.hash!==old.toBlockHash)
       || previous.flows.some(flow => flow.blockNumber === old.toBlock && flow.blockHash !== boundary.hash)) {
       throw new WorkerError('FLOW_BOUNDARY_HASH_MISMATCH');
     }
   }
-  if (old && sourceUrl === SENTIO_BSC_RPC) {
+  if (old && (sourceUrl === SENTIO_BSC_RPC || options.verifyRetainedEvent)) {
     // A pruned provider can return successful empty responses. Require a known
     // retained event near this boundary before trusting another historical range.
     const sentinel = previous.flows.reduce<StrategyFlow | null>((last, flow) =>
@@ -336,7 +364,7 @@ export async function collectStrategyFlows(rpc: Rpc, stock: StrategySample, prev
     to = splitAt - 1n;
   }
   if (!Array.isArray(rawLogs) || rawLogs.length > 60) throw new WorkerError('FLOW_EVENT_LIMIT');
-  const ending = header(await rpc.call('eth_getBlockByNumber', [qty(to), false]), to);
+  const ending = header(await evidence('eth_getBlockByNumber', [qty(to), false]), to);
   const rawById = new Map<string, Record<string, unknown>>();
   let recoveredFromSecondary = false;
   let logs = rawLogs.map(raw => {
@@ -356,16 +384,9 @@ export async function collectStrategyFlows(rpc: Rpc, stock: StrategySample, prev
       if(beforeSample.blockHash!==previousBoundary.hash)throw new WorkerError('FLOW_ACCOUNTING_HASH_MISMATCH');
       before=BigInt(beforeSample.totalSupplyRaw);
     }else{
-      const beforeHeader=header(await accountingRpc.call('eth_getBlockByNumber',[qty(BigInt(old.toBlock)),false]),BigInt(old.toBlock));
-      if(beforeHeader.hash!==previousBoundary.hash)throw new WorkerError('FLOW_ACCOUNTING_HASH_MISMATCH');
-      before=uintWord(await fixedCall(accountingRpc,VAULT,'totalSupply()',qty(BigInt(old.toBlock))));
+      before = await supplyAt(accountingRpc, rpc, previousBoundary);
     }
-    let after=BigInt(stock.totalSupplyRaw);
-    if(to!==target){
-      const afterHeader=header(await accountingRpc.call('eth_getBlockByNumber',[qty(to),false]),to);
-      if(afterHeader.hash!==ending.hash)throw new WorkerError('FLOW_ACCOUNTING_HASH_MISMATCH');
-      after=uintWord(await fixedCall(accountingRpc,VAULT,'totalSupply()',qty(to)));
-    }
+    const after = to === target ? BigInt(stock.totalSupplyRaw) : await supplyAt(accountingRpc, rpc, ending);
     try {
       reconcileStrategyFlowShares(logs,before,after);
     } catch (error) {
@@ -404,13 +425,13 @@ export async function collectStrategyFlows(rpc: Rpc, stock: StrategySample, prev
   for (const event of logs) {
     let blockHeader = blockCache.get(event.blockNumber);
     if (!blockHeader) {
-      blockHeader = header(await rpc.call('eth_getBlockByNumber', [qty(BigInt(event.blockNumber)), false]), BigInt(event.blockNumber));
+      blockHeader = header(await evidence('eth_getBlockByNumber', [qty(BigInt(event.blockNumber)), false]), BigInt(event.blockNumber));
       blockCache.set(event.blockNumber, blockHeader);
     }
     if (blockHeader.hash !== event.blockHash) throw new WorkerError('FLOW_BLOCK_HASH_MISMATCH');
     let receipt = receiptCache.get(event.transactionHash);
     if (!receipt) {
-      const value = await rpc.call('eth_getTransactionReceipt', [event.transactionHash]);
+      const value = await evidence('eth_getTransactionReceipt', [event.transactionHash]);
       if (!value || typeof value !== 'object' || Array.isArray(value)) throw new WorkerError('FLOW_RECEIPT_MISMATCH');
       receipt = value as Record<string, unknown>; receiptCache.set(event.transactionHash, receipt);
     }
@@ -430,10 +451,10 @@ export async function collectStrategyFlows(rpc: Rpc, stock: StrategySample, prev
       throw new WorkerError('FLOW_RECEIPT_MISMATCH');
     }
   }
-  const endingAfter = header(await rpc.call('eth_getBlockByNumber', [qty(to), false]), to);
+  const endingAfter = header(await evidence('eth_getBlockByNumber', [qty(to), false]), to);
   if (endingAfter.hash !== ending.hash) throw new WorkerError('FLOW_END_BLOCK_CHANGED');
   const timed = logs.map(event => ({ ...event, timestamp: blockCache.get(event.blockNumber)!.time }));
-  const startHeader = old ? null : from === to ? ending : blockCache.get(String(from)) ?? header(await rpc.call('eth_getBlockByNumber', [qty(from), false]), from);
+  const startHeader = old ? null : from === to ? ending : blockCache.get(String(from)) ?? header(await evidence('eth_getBlockByNumber', [qty(from), false]), from);
   const flowsById = new Map(previous.flows.map(flow => [flow.id, flow]));
   for (const flow of timed) {
     const existing = flowsById.get(flow.id);
@@ -447,16 +468,31 @@ export async function collectStrategyFlows(rpc: Rpc, stock: StrategySample, prev
     sourceUrls:[...new Set<NonNullable<FinanceStrategy['flowCoverage']>['sourceUrl']>([...(old?.sourceUrls??(old?[old.sourceUrl]:[])),sourceUrl,...(recoveredFromSecondary?[BLAST] as const:[])])], complete: true } };
 }
 
-export async function collectPublicStrategy(previous?: FinanceStrategy, rpcOverrides: { stockRpc?: Rpc; flowRpc?: Rpc; flowSourceUrl?: NonNullable<FinanceStrategy['flowCoverage']>['sourceUrl']; anchorStockRpc?: Rpc; anchorHeaderRpc?: Rpc; maxApyAnchors?: number; now?: () => Date; deadlineAt?: number } = {}): Promise<{ strategy: FinanceStrategy; flowIssueCode?: string; anchorIssueCode?: string }> {
+export async function collectPublicStrategy(previous?: FinanceStrategy, rpcOverrides: { stockRpc?: Rpc; liveStockRpc?: Rpc; flowRpc?: Rpc; flowSourceUrl?: NonNullable<FinanceStrategy['flowCoverage']>['sourceUrl']; anchorStockRpc?: Rpc; anchorHeaderRpc?: Rpc; maxApyAnchors?: number; now?: () => Date; deadlineAt?: number } = {}): Promise<{ strategy: FinanceStrategy; flowIssueCode?: string; anchorIssueCode?: string }> {
   const prior = FinanceStrategySchema.parse(previous ?? baseline());
   const now = rpcOverrides.now ?? (() => new Date());
-  const stockRpc = rpcOverrides.stockRpc ?? new FetchRpc(BLAST, { maxRequests: 50, maxSeconds: 60, timeoutSeconds: 5, maxResponseBytes: 1_000_000, minIntervalMs: 350, deadlineAt: rpcOverrides.deadlineAt });
-  // Supplied transports retain the existing Publicnode provenance unless their
-  // caller names a different registered source. Production uses the keyless archive.
-  const flowSourceUrl = rpcOverrides.flowSourceUrl ?? (rpcOverrides.flowRpc ? PUBLICNODE : SENTIO_BSC_RPC);
-  const flowRpc = rpcOverrides.flowRpc ?? new StrategyArchiveRpc(new FetchRpc(SENTIO_BSC_RPC,
-    { maxRequests: 200, maxSeconds: 60, timeoutSeconds: 5, maxResponseBytes: 2_000_000, minIntervalMs: 125, deadlineAt: rpcOverrides.deadlineAt }), true);
-  const sample = await stockSample(stockRpc, now);
+  const limits = { maxRequests: 50, maxSeconds: 60, timeoutSeconds: 5,
+    maxResponseBytes: 1_000_000, minIntervalMs: 350, deadlineAt: rpcOverrides.deadlineAt };
+  const stockRpc = rpcOverrides.stockRpc ?? new FetchRpc(BLAST, limits);
+  const liveStockRpc = rpcOverrides.liveStockRpc ?? (rpcOverrides.stockRpc ? undefined : new FetchRpc(PUBLICNODE, limits));
+  let sample: StrategySample;
+  try {
+    sample = liveStockRpc ? await stockSample(liveStockRpc, now, undefined, PUBLICNODE) : await stockSample(stockRpc, now);
+  } catch (error) {
+    if (!liveStockRpc || !providerUnavailable(error)) throw error;
+    sample = await stockSample(stockRpc, now);
+  }
+  const flowLimits = { maxRequests: 200, maxSeconds: 60, timeoutSeconds: 5,
+    maxResponseBytes: 2_000_000, minIntervalMs: 125, deadlineAt: rpcOverrides.deadlineAt };
+  const flows: { url: NonNullable<FinanceStrategy['flowCoverage']>['sourceUrl']; rpc: Rpc }[] = rpcOverrides.flowRpc
+    ? [{ url: rpcOverrides.flowSourceUrl ?? PUBLICNODE, rpc: rpcOverrides.flowRpc }]
+    : [
+      { url: SENTIO_BSC_RPC, rpc: new StrategyArchiveRpc(new FetchRpc(SENTIO_BSC_RPC, flowLimits), true) },
+      { url: PUBLICNODE, rpc: new FetchRpc(PUBLICNODE, flowLimits) },
+      { url: POCKET_BSC_RPC, rpc: new StrategyArchiveRpc(new FetchRpc(POCKET_BSC_RPC,
+        { ...flowLimits, minIntervalMs: 450 }), true, 500n) },
+    ];
+  let source = 0;
   const previousHead=prior.samples.reduce((latest,current)=>BigInt(current.blockNumber)>BigInt(latest.blockNumber)?current:latest,prior.samples[0]??sample);
   if(BigInt(sample.blockNumber)<BigInt(previousHead.blockNumber)||Date.parse(sample.timestamp)<Date.parse(previousHead.timestamp))throw new WorkerError('STRATEGY_HEAD_BEHIND');
   if(sample.blockNumber===previousHead.blockNumber&&sample.blockHash!==previousHead.blockHash)throw new WorkerError('STRATEGY_BLOCK_CHANGED');
@@ -467,7 +503,19 @@ export async function collectPublicStrategy(previous?: FinanceStrategy, rpcOverr
     // Reuse the same finite RPC/time budgets for at most two contiguous ranges.
     for (let range = 0; range < 2; range++) {
       const before = strategy.flowCoverage?.toBlock;
-      const flow = await collectStrategyFlows(flowRpc, sample, strategy, now, stockRpc, {sourceUrl:flowSourceUrl});
+      let flow: Pick<FinanceStrategy, 'flows' | 'flowCoverage'>;
+      for (;;) {
+        const { rpc, url } = flows[source]!;
+        try {
+          flow = await collectStrategyFlows(rpc, sample, strategy, now, stockRpc, {
+            sourceUrl: url, verifyRetainedEvent: !rpcOverrides.flowRpc,
+          });
+          break;
+        } catch (error) {
+          if (source + 1 >= flows.length || !providerUnavailable(error)) throw error;
+          source++;
+        }
+      }
       strategy = FinanceStrategySchema.parse({ ...strategy, ...flow });
       if (!flow.flowCoverage || flow.flowCoverage.toBlock === before
         || BigInt(flow.flowCoverage.toBlock) >= BigInt(sample.blockNumber)) break;

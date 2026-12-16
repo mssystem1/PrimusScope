@@ -2,15 +2,16 @@ import { hexQuantity, WorkerError } from './registry';
 import type { Rpc } from './rpc';
 
 export const SENTIO_BSC_RPC = 'https://bsc.rpc.sentio.xyz';
+export const POCKET_BSC_RPC = 'https://bsc.api.pocket.network';
 
-const PROVIDER_BLOCK_LIMIT = 1_000n;
 const MAX_RANGE_BLOCKS = 100_000n;
 const MAX_LOGS = 1_000;
 const MAX_RESULT_BYTES = 2_000_000;
 const TRANSIENT_ERRORS = new Set(['HTTP_SERVER_ERROR', 'RPC_TRANSPORT_ERROR', 'REQUEST_TIMEOUT']);
 
 export class StrategyArchiveRpc implements Rpc {
-  constructor(private readonly rpc: Rpc, private retryTransientOnce = false) {}
+  constructor(private readonly rpc: Rpc, private retryTransientOnce = false,
+    private readonly maxBlocksPerRequest: 500n | 1000n = 1000n) {}
 
   get requestsMade(): number {
     return this.rpc.requestsMade;
@@ -43,8 +44,8 @@ export class StrategyArchiveRpc implements Rpc {
 
     const logs: unknown[] = [];
     let bytes = 2; // JSON array brackets.
-    for (let start = from; start <= to; start += PROVIDER_BLOCK_LIMIT) {
-      const limit = start + PROVIDER_BLOCK_LIMIT - 1n;
+    for (let start = from; start <= to; start += this.maxBlocksPerRequest) {
+      const limit = start + this.maxBlocksPerRequest - 1n;
       const end = limit < to ? limit : to;
       const result = await this.read(method, [{ ...filter,
         fromBlock: `0x${start.toString(16)}`, toBlock: `0x${end.toString(16)}` }]);
